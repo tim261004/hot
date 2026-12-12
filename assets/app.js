@@ -1343,9 +1343,9 @@
     if (!CLOUD.hasWriteToken || !CLOUD.hasWriteToken()) return false;
     if (!CLOUD.canWrite()) return false;
     var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
-    if (bound === "all") return true;
     if (!bound) return false;
-    return String(bound) === String(currentClass);
+    if (bound === "all") return true;
+    return bound.split(",").indexOf(String(currentClass)) >= 0;
   }
 
   /* 编辑前检查：没令牌 / 只读令牌 / 不是本班就拦住，避免改动同步不到其他设备 */
@@ -1369,7 +1369,7 @@
       var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
       if (!bound) {
         openSyncSheet();
-        toast("编辑令牌还要在同步设置里选择「你负责的班级」，选好才能编辑");
+        toast("编辑令牌还没识别出班级，点同步设置重新粘贴验证");
       } else {
         toast("这个令牌只能编辑" + classLabel(Number(bound)) + "，点左上角切换过去再编辑");
       }
@@ -1393,20 +1393,13 @@
     }
     if ($("#syncToken")) $("#syncToken").value = "";
     if ($("#syncReadToken")) $("#syncReadToken").value = "";
-    var editorSelect = $("#editorClass");
-    if (editorSelect) {
-      if (editorSelect.options.length <= 2) {
-        for (var i = 1; i <= CLASS_COUNT; i++) {
-          var opt = document.createElement("option");
-          opt.value = String(i);
-          opt.textContent = classLabel(i) + "（班级管理员）";
-          editorSelect.appendChild(opt);
-        }
-      }
-      editorSelect.value = CLOUD.getEditorClass ? (CLOUD.getEditorClass() || "") : "";
+    var boundNode = $("#editorClassInfo");
+    if (boundNode) {
+      var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
+      if (!bound) boundNode.textContent = "本机编辑令牌：未绑定（粘贴后自动识别班级）";
+      else if (bound === "all") boundNode.textContent = "本机编辑令牌：可编辑全部班级（自动识别）";
+      else boundNode.textContent = "本机编辑令牌：可编辑" + bound.split(",").map(function (id) { return classLabel(id); }).join("、") + "（自动识别）";
     }
-    var editorField = $("#editorClassField");
-    if (editorField) editorField.hidden = false;
     $("#syncRepo").textContent = cloudReady() ? CLOUD.repoLabel() : "未配置";
     $("#syncMask").hidden = false;
     document.body.classList.add("no-scroll");
@@ -1440,16 +1433,18 @@
     status.textContent = result.message;
     status.className = "sync-status ok";
     lastSyncError = "";
-    var editorValue = $("#editorClass") ? $("#editorClass").value : "";
-    if (CLOUD.setEditorClass) CLOUD.setEditorClass(result.canWrite ? editorValue : "");
-    if (result.canWrite && editorValue && editorValue !== "all") {
-      loadClassState(Number(editorValue), { silent: true });
+    var classes = result.classes || [];
+    if (result.canWrite && classes.length) {
+      var isAll = classes.length >= CLASS_COUNT;
+      if (CLOUD.setEditorClass) CLOUD.setEditorClass(isAll ? "all" : classes.join(","));
+      if (!isAll && classes.length === 1) loadClassState(classes[0], { silent: true });
+    } else if (CLOUD.setEditorClass) {
+      CLOUD.setEditorClass("");
     }
     updateSyncBadge();
-    if (!result.canWrite) toast("只读令牌已保存：能看全校 25 个班");
-    else if (editorValue === "all") toast("已保存：超级管理员，可以编辑全部班级");
-    else if (editorValue) toast("已保存：只能编辑" + classLabel(Number(editorValue)));
-    else toast("编辑令牌已保存，但还要在「你负责的班级」里选一个才能编辑");
+    if (!result.canWrite) toast("令牌已保存：只读模式");
+    else if (classes.length >= CLASS_COUNT) toast("已保存：可编辑全部 25 个班");
+    else toast("已保存：只能编辑" + classes.map(function (id) { return classLabel(id); }).join("、"));
     closeSyncSheet();
     var remote = await loadRemote();
     if (remote) {
@@ -1487,7 +1482,9 @@
     var savedClass = Number(localStorage.getItem(CLASS_VIEW_KEY) || 0);
     if (urlClass < 1 && savedClass >= 1 && savedClass <= CLASS_COUNT) currentClass = savedClass;
     var boundClass = (CLOUD && CLOUD.getEditorClass) ? CLOUD.getEditorClass() : "";
-    if (urlClass < 1 && boundClass && boundClass !== "all") currentClass = Number(boundClass);
+    if (urlClass < 1 && boundClass && boundClass !== "all" && /^[0-9]+$/.test(boundClass)) {
+      currentClass = Number(boundClass);
+    }
     loadClassState(currentClass);
     if (location.hash.indexOf("#/hot/") === 0) {
       directDetail = true;
