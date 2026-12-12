@@ -1870,3 +1870,98 @@ body.detail-editing .detail-edit-btn {
 .sync-help p { margin: 0 0 6px; }
 .sync-help p:last-child { margin-bottom: 0; }
 .sync-help b { color: var(--ink); }
+
+/* ============ v2.0.0 全校版新增样式 ============ */
+.brand {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.brand:hover .brand-text { color: #fe2c55; }
+.brand-caret {
+  font-size: 12px;
+  color: #b3b4bf;
+  margin-left: 2px;
+  transition: transform .2s ease;
+}
+.brand:hover .brand-caret { color: #fe2c55; }
+
+/* 班级选择 */
+.class-sheet { max-width: 560px; }
+.class-sub {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #8a8b96;
+}
+.class-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.class-chip {
+  border: 1.5px solid rgba(0, 0, 0, .08);
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #2b2b33;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+.class-chip:hover { border-color: #fe2c55; color: #fe2c55; transform: translateY(-1px); }
+.class-chip.active {
+  border-color: #fe2c55;
+  background: linear-gradient(135deg, #fe2c55, #ff7a00);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(254, 44, 85, .28);
+}
+.class-hint {
+  font-size: 12px;
+  color: #9a9ba6;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* 更新日志 */
+.changelog-sheet { max-width: 620px; }
+.changelog-list { display: flex; flex-direction: column; gap: 12px; }
+.changelog-item {
+  border: 1px solid rgba(0, 0, 0, .07);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: #fafafb;
+}
+.changelog-item.next {
+  border-color: rgba(254, 44, 85, .35);
+  background: linear-gradient(135deg, rgba(254, 44, 85, .06), rgba(255, 122, 0, .06));
+}
+.changelog-version {
+  font-size: 12px;
+  font-weight: 600;
+  color: #9a9ba6;
+  letter-spacing: .02em;
+  margin-bottom: 4px;
+}
+.changelog-item.next .changelog-version { color: #fe2c55; }
+.changelog-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #2b2b33;
+  margin-bottom: 6px;
+}
+.changelog-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #66677a;
+}
+@media (max-width: 560px) {
+  .class-grid { grid-template-columns: repeat(4, 1fr); }
+  .brand-text { font-size: 15px; }
+}
