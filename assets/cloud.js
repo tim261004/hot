@@ -402,65 +402,59 @@
   async function verifyToken() {
     var readToken = getReadToken();
     var writeToken = getWriteToken();
-    if (!readToken && !writeToken) return { ok: false, canWrite: false, message: "还没有粘贴令牌" };
+    if (!readToken && !writeToken) return { ok: false, canWrite: false, classes: [], message: "还没有粘贴令牌" };
 
-    var bound = getEditorClass();
-    var probeClass = (bound && bound !== "all") ? Number(bound) : ((CFG.classes && CFG.classes.defaultClass) || 1);
-    var login = "";
-
-    async function checkUser(token) {
+    async function userOf(token) {
       var response = await fetch(API + "/user", { headers: authHeaders(token), cache: "no-store" });
       if (!response.ok) {
         var error = await parseError(response);
-        return { ok: false, message: "令牌无效：" + friendlyError(error) };
+        return { ok: false, message: friendlyError(error) };
       }
       var user = await response.json();
       return { ok: true, login: user.login };
     }
 
+    var login = "";
     if (writeToken) {
-      var w = await checkUser(writeToken);
-      if (!w.ok) return { ok: false, canWrite: false, message: w.message };
+      var w = await userOf(writeToken);
+      if (!w.ok) return { ok: false, canWrite: false, classes: [], message: "编辑令牌无效：" + w.message };
       login = w.login;
     }
     if (readToken && readToken !== writeToken) {
-      var r = await checkUser(readToken);
-      if (!r.ok) return { ok: false, canWrite: false, message: "只读令牌无效：" + r.message };
+      var r = await userOf(readToken);
+      if (!r.ok) return { ok: false, canWrite: false, classes: [], message: "只读令牌无效：" + r.message };
       if (!login) login = r.login;
     }
 
-    // 读权限检查：能读到探测班的数据文件（或该班仓库存在即可）
-    var readOk = true;
-    if (readToken) {
-      var rr = await fetch(contentsUrl(probeClass, dataPath()) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
-        headers: authHeaders(readToken),
-        cache: "no-store"
-      });
-      if (rr.status === 404) {
-        var repoCheck = await fetch(API + "/repos/" + CFG.owner + "/" + repoFor(probeClass), { headers: authHeaders(readToken), cache: "no-store" });
-        if (!repoCheck.ok) readOk = false;
-      } else if (!rr.ok && rr.status !== 401) {
-        readOk = false;
-      }
-    }
-
+    var classes = [];
     var writable = false;
     if (writeToken) {
-      var probe = await probeWritePermission(probeClass, writeToken);
-      writable = probe === true;
-      if (probe === null) writable = canWrite();
+      // 自动探测这个编辑令牌能访问哪些班的私有仓库（班级隔离的关键）
+      var results = await Promise.all(Array.from({ length: classCount() }, function (_, idx) {
+        var id = idx + 1;
+        return fetch(API + "/repos/" + CFG.owner + "/" + repoFor(id), {
+          headers: authHeaders(writeToken), cache: "no-store"
+        }).then(function (resp) { return resp.ok ? id : 0; }).catch(function () { return 0; });
+      }));
+      classes = results.filter(function (id) { return id > 0; });
+      if (classes.length) {
+        var probe = await probeWritePermission(classes[0], writeToken);
+        writable = probe === true;
+        if (probe === null) writable = canWrite();
+      }
     }
     setCanWrite(writable);
 
-    var mode = writable ? "编辑令牌可写" : (writeToken ? "编辑令牌不可写" : "只读令牌");
+    var scopeText = !classes.length
+      ? "没有可用的班级仓库"
+      : (classes.length >= classCount() ? "全部班级" : classes.map(function (id) { return "高一" + id + "班"; }).join("、"));
     return {
-      ok: readOk || writable,
+      ok: true,
       login: login,
       canWrite: writable,
-      canRead: readOk,
-      message: (readOk || writable)
-        ? ("已连接：" + login + "（" + mode + "）")
-        : ("已连接：" + login + "，但没有可访问的班级仓库，请检查令牌权限")
+      canRead: !!readToken,
+      classes: classes,
+      message: "已连接：" + login + "（" + (writable ? "可编辑" : "只读") + scopeText + "）"
     };
   }
 
