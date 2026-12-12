@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-label="班级图书角插图">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0d5c4f"/><stop offset=".55" stop-color="#16a085"/><stop offset="1" stop-color="#7ed957"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="20"/></filter>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <circle cx="120" cy="380" r="160" fill="#ffe07a" opacity=".16" filter="url(#soft)"/>
+  <circle cx="700" cy="80" r="140" fill="#25f4ee" opacity=".14" filter="url(#soft)"/>
+  <g transform="translate(72 90)">
+    <text x="0" y="0" fill="#c9ffe8" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="700" letter-spacing="3">CLASS LIBRARY · 营业中</text>
+    <text x="0" y="80" fill="#fff" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="58" font-weight="800" letter-spacing="-1">班级图书角</text>
+    <text x="0" y="136" fill="#ffe07a" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="28" font-weight="700">首批 60 本 · 午休借走 41 本</text>
+    <text x="0" y="188" fill="#fff" opacity=".68" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="15" letter-spacing="1">自助借阅 · 手写登记 · 记得按时归还</text>
+  </g>
+  <g transform="translate(500 250)">
+    <g transform="rotate(-6)">
+      <rect x="0" y="60" width="210" height="30" rx="6" fill="#ffe07a"/>
+      <rect x="12" y="30" width="190" height="30" rx="6" fill="#ff8a5c"/>
+      <rect x="4" y="0" width="200" height="30" rx="6" fill="#fff"/>
+    </g>
+    <circle cx="105" cy="-52" r="70" fill="#fff" opacity=".14"/>
+    <text x="105" y="-26" text-anchor="middle" font-size="72">📚</text>
+  </g>
+  <g fill="#fff" opacity=".5">
+    <circle cx="420" cy="340" r="4"/><circle cx="452" cy="365" r="3"/><circle cx="400" cy="380" r="2.5"/>
+  </g>
+</svg>

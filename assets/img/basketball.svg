@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-label="篮球赛绝杀插图">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#141428"/><stop offset=".55" stop-color="#3a1c5c"/><stop offset="1" stop-color="#b3123f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#ffb020" stop-opacity=".55"/><stop offset="1" stop-color="#ffb020" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <circle cx="610" cy="210" r="230" fill="url(#glow)"/>
+  <g opacity=".18" stroke="#fff" stroke-width="2" fill="none">
+    <circle cx="610" cy="210" r="150"/><circle cx="610" cy="210" r="100"/>
+    <path d="M460 210 H760 M610 60 V360"/>
+    <path d="M-20 90 H200 M-20 360 H220"/>
+  </g>
+  <g transform="translate(72 92)">
+    <text x="0" y="0" fill="#ffd166" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="700" letter-spacing="3">BASKETBALL · 最后 8 秒</text>
+    <text x="0" y="80" fill="#fff" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="58" font-weight="800" letter-spacing="-1">压哨绝杀</text>
+    <text x="0" y="136" fill="#ffd166" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="28" font-weight="700">38 : 39 → 球进灯亮</text>
+    <text x="0" y="188" fill="#fff" opacity=".62" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="15" letter-spacing="1">全场喊到破音，鞋都跑掉了一只</text>
+  </g>
+  <g transform="translate(610 210)">
+    <circle r="116" fill="#fff" opacity=".08"/>
+    <circle r="88" fill="#ff7a00" opacity=".9"/>
+    <g stroke="#5c1e00" stroke-width="4" fill="none">
+      <path d="M-62 -62 Q 0 0 62 62 M62 -62 Q 0 0 -62 62 M-88 0 H88 M0 -88 V88"/>
+    </g>
+    <circle r="88" fill="none" stroke="#5c1e00" stroke-width="5"/>
+  </g>
+  <g fill="#fff" opacity=".5">
+    <circle cx="470" cy="70" r="4"/><circle cx="520" cy="90" r="2.5"/><circle cx="430" cy="110" r="3"/>
+  </g>
+</svg>

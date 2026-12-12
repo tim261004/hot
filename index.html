@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fe2c55">
+  <meta name="description" content="高一二班热搜榜——班级新鲜事，一榜全知道。">
+  <title>高一二班热搜榜</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div class="page-bg" aria-hidden="true">
+    <span class="bg-orb bg-orb-a"></span>
+    <span class="bg-orb bg-orb-b"></span>
+  </div>
+
+  <div class="app-shell" id="appShell">
+    <header class="topbar">
+      <a class="brand" href="#/" aria-label="返回热搜榜">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M13.1 2.3c.4 3.4-1.5 4.7-2.8 6.4-1.2 1.6-2 3.1-2 4.8 0 1.7 1.1 3.1 2.9 3.5-.5-2 .3-3.4 1.9-4.7-.2 2.1.7 3.5 2.1 4.8 1.2 1.1 1.7 2.3 1.4 3.8 2.1-1.2 3.4-3.3 3.4-5.8 0-2.4-1.2-4.4-3-5.7-.4 1.4-1.1 2.3-2.2 2.9.6-3.3-.6-6.6-3.7-10z" fill="url(#flameGrad)"/><defs><linearGradient id="flameGrad" x1="7" y1="4" x2="17" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#ffd23f"/><stop offset=".55" stop-color="#ff7a00"/><stop offset="1" stop-color="#fe2c55"/></linearGradient></defs></svg>
+        </span>
+        <span class="brand-text">高一二班热搜榜</span>
+        <span class="brand-pill">HOT</span>
+      </a>
+      <div class="topbar-actions">
+        <button class="refresh-btn" id="refreshBtn" type="button" aria-label="刷新热榜">
+          <svg class="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5"/></svg>
+          <span>刷新</span>
+        </button>
+        <button class="icon-btn history-toggle" id="historyBtn" type="button" aria-label="查看历史榜单" title="历史榜单">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+        </button>
+        <button class="icon-btn edit-toggle" id="editBtn" type="button" aria-label="进入编辑模式" title="编辑热榜">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-label="榜单介绍">
+        <div class="hero-noise" aria-hidden="true"></div>
+        <div class="hero-head">
+          <span class="hero-live"><i></i> LIVE · 班级实时热度</span>
+          <span class="hero-date" id="heroDate">12月08日 周一</span>
+        </div>
+        <h2 class="hero-title">今日热榜<br><em>什么最火？</em></h2>
+        <p class="hero-sub">高一二班专属热搜 · 点开每一条，右边看详情</p>
+        <div class="hero-stats">
+          <div class="hero-stat"><strong id="statCount">12</strong><span>条热搜</span></div>
+          <div class="hero-stat-divider"></div>
+          <div class="hero-stat"><strong id="statHeat">--</strong><span>总热度</span></div>
+          <div class="hero-stat-divider"></div>
+          <div class="hero-stat"><strong id="statUpdate">刚刚</strong><span>更新时间</span></div>
+        </div>
+        <div class="hero-emoji hero-emoji-a" aria-hidden="true">🔥</div>
+        <div class="hero-emoji hero-emoji-b" aria-hidden="true"></div>
+      </section>
+
+      <section class="list-section">
+        <div class="section-head">
+          <div class="section-title">
+            <span class="section-bar"></span>
+            <h2>实时热搜</h2>
+            <span class="section-live-dot" aria-hidden="true"></span>
+          </div>
+          <button type="button" class="section-tip" id="syncBadge" title="同步设置">本机保存</button>
+        </div>
+
+        <div class="filter-row" id="filterRow" role="tablist" aria-label="热搜分类">
+          <button class="filter-chip active" data-filter="全部" role="tab" aria-selected="true">全部</button>
+          <button class="filter-chip" data-filter="学习" role="tab" aria-selected="false">学习</button>
+          <button class="filter-chip" data-filter="生活" role="tab" aria-selected="false">生活</button>
+          <button class="filter-chip" data-filter="活动" role="tab" aria-selected="false">活动</button>
+          <button class="filter-chip" data-filter="趣事" role="tab" aria-selected="false">趣事</button>
+        </div>
+
+        <div class="hot-list" id="hotList" aria-live="polite"></div>
+
+        <div class="empty-state" id="emptyState" hidden>
+          <div class="empty-emoji">🫧</div>
+          <p>这个分类还没有热搜</p>
+          <button type="button" class="text-btn" id="emptyAddBtn">添加一条</button>
+        </div>
+
+        <button type="button" class="add-hot-btn" id="addHotBtn" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          添加热搜
+        </button>
+      </section>
+
+      <footer class="page-footer">
+        <p>高一二班 · 班级热搜榜</p>
+        <p class="footer-sub">所有内容由本班同学共同编辑 · 理性冲浪，快乐上学</p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- 热搜编辑面板 -->
+  <div class="sheet-mask" id="sheetMask" hidden>
+    <section class="sheet" id="hotSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="sheetTitle">编辑热搜</h2>
+        <button type="button" class="icon-btn ghost" id="sheetCloseBtn" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <form class="sheet-form" id="hotForm" autocomplete="off">
+        <label class="field">
+          <span class="field-label">热搜标题</span>
+          <textarea id="fieldTitle" rows="2" maxlength="60" placeholder="例：运动会入场式排练笑料不断" required></textarea>
+        </label>
+        <div class="field-grid">
+          <label class="field">
+            <span class="field-label">热度值</span>
+            <input id="fieldHeat" type="number" min="0" step="1000" placeholder="1286000" inputmode="numeric">
+          </label>
+          <label class="field">
+            <span class="field-label">标签</span>
+            <select id="fieldTag">
+              <option value="">无</option>
+              <option value="爆">爆</option>
+              <option value="沸">沸</option>
+              <option value="热">热</option>
+              <option value="新">新</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">分类</span>
+          <select id="fieldCategory">
+            <option value="学习">学习</option>
+            <option value="生活">生活</option>
+            <option value="活动">活动</option>
+            <option value="趣事">趣事</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">一句话简介</span>
+          <textarea id="fieldSummary" rows="2" maxlength="120" placeholder="出现在详情页开头的一句话"></textarea>
+        </label>
+        <div class="sheet-actions">
+          <button type="button" class="btn danger ghost" id="deleteHotBtn">删除</button>
+          <div class="sheet-actions-right">
+            <button type="button" class="btn" id="cancelHotBtn">取消</button>
+            <button type="submit" class="btn primary">保存</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- 历史榜单页 -->
+  <section class="history-page" id="historyPage" aria-hidden="true">
+    <header class="detail-topbar">
+      <button type="button" class="icon-btn ghost detail-back" id="historyBackBtn" aria-label="返回">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <span class="detail-topbar-title" id="historyTopTitle">热搜历史</span>
+      <div class="detail-topbar-actions">
+        <button type="button" class="history-clear-btn" id="historyClearBtn" aria-label="清空历史">清空</button>
+      </div>
+    </header>
+    <div class="detail-scroll history-scroll" id="historyScroll">
+      <div id="historyMain">
+        <div class="history-intro">
+          <div class="history-intro-icon">🕘</div>
+          <div>
+            <h2>班级热搜时光机</h2>
+            <p>按 <b>日期 → 小时 → 分钟</b> 归档每一次榜单变化，点开即可回看当时的排名与热度。</p>
+          </div>
+        </div>
+        <div class="history-list" id="historyList"></div>
+        <div class="history-empty" id="historyEmpty" hidden>
+          <div class="empty-emoji">🫧</div>
+          <p>还没有历史记录，点一次「刷新」就会自动归档。</p>
+        </div>
+      </div>
+      <div id="historySnapshot" hidden>
+        <div class="snapshot-head">
+          <div class="snapshot-time" id="snapshotTime">12月08日 14:05</div>
+          <p class="snapshot-sub" id="snapshotSub">当时榜单 · 共 12 条</p>
+        </div>
+        <div class="snapshot-list" id="snapshotList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 热搜详情页 -->
+  <section class="detail-page" id="detailPage" aria-hidden="true">
+    <header class="detail-topbar">
+      <button type="button" class="icon-btn ghost detail-back" id="detailBackBtn" aria-label="返回">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <span class="detail-topbar-title">热搜详情</span>
+      <div class="detail-topbar-actions">
+        <button type="button" class="icon-btn ghost" id="detailMoreBtn" aria-label="编辑这条热搜" title="编辑这条热搜">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="icon-btn ghost" id="detailShareBtn" aria-label="分享" title="分享">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.4 10.7l7.2-4.2M8.4 13.3l7.2 4.2"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="detail-scroll" id="detailScroll">
+      <div class="detail-hero">
+        <div class="detail-rank-row">
+          <span class="detail-rank" id="detailRank">01</span>
+          <span class="detail-tag" id="detailTag" hidden>沸</span>
+          <span class="detail-category" id="detailCategory">活动</span>
+        </div>
+        <h1 class="detail-title" id="detailTitle"></h1>
+        <p class="detail-summary" id="detailSummary"></p>
+        <div class="detail-meta">
+          <span class="detail-heat" id="detailHeat"></span>
+          <span class="detail-dot">·</span>
+          <span id="detailUpdated"></span>
+        </div>
+        <div class="detail-divider"></div>
+      </div>
+
+      <div class="detail-body" id="detailBody"></div>
+
+      <div class="detail-editor" id="detailEditor" hidden>
+        <div class="editor-hint">
+          <span class="editor-hint-dot"></span>
+          编辑模式：文字可直接修改，图片会自动压缩保存
+        </div>
+        <div class="block-toolbar">
+          <button type="button" class="block-tool" data-add-block="text">
+            <span class="block-tool-icon text">T</span>文字
+          </button>
+          <button type="button" class="block-tool" data-add-block="image">
+            <span class="block-tool-icon">🖼️</span>图片
+          </button>
+          <button type="button" class="block-tool" data-add-block="video">
+            <span class="block-tool-icon">▶</span>视频
+          </button>
+          <button type="button" class="block-tool" data-add-block="quote">
+            <span class="block-tool-icon">❝</span>引用
+          </button>
+        </div>
+        <div class="block-list" id="blockList"></div>
+        <button type="button" class="add-block-empty" id="addBlockEmptyBtn" hidden>
+          <span>＋</span> 添加第一段内容
+        </button>
+      </div>
+
+      <div class="detail-end">
+        <span>— 到底啦，班级热搜每天更新 —</span>
+      </div>
+    </div>
+
+    <div class="detail-bottom-bar">
+      <button type="button" class="btn detail-edit-btn" id="detailEditBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        <span id="detailEditLabel">编辑详情</span>
+      </button>
+      <button type="button" class="btn primary detail-share-main" id="detailShareMainBtn">分享给同学</button>
+    </div>
+  </section>
+
+  <!-- 多端同步设置面板 -->
+  <div class="sheet-mask" id="syncMask" hidden>
+    <section class="sheet" id="syncSheet" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="syncTitle">多端同步设置</h2>
+        <button type="button" class="icon-btn ghost" id="syncCloseBtn" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="sheet-form">
+        <p class="sync-status" id="syncStatus">当前是只读模式。</p>
+        <div class="sync-row">
+          <span class="sync-row-label">云端仓库</span>
+          <span class="sync-row-value" id="syncRepo">—</span>
+        </div>
+        <label class="field">
+          <span class="field-label">GitHub 访问令牌（只保存在这台设备，不会上传到仓库）</span>
+          <input id="syncToken" type="password" placeholder="github_pat_… 或 ghp_…" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="sync-help">
+          <p><b>怎么拿令牌：</b>GitHub → 右上角头像 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token。</p>
+          <p>Repository access 选 <b>Only select repositories</b> 并勾选本仓库；Permissions → Contents 设为 <b>Read and write</b>。生成后复制粘贴到上面。</p>
+          <p>每台想<b>编辑</b>热搜的设备各填一次；只看不改的设备不用填。</p>
+        </div>
+        <div class="sheet-actions">
+          <button type="button" class="btn danger ghost" id="syncClearBtn">清除令牌</button>
+          <div class="sheet-actions-right">
+            <button type="button" class="btn" id="syncPullBtn">立即拉取</button>
+            <button type="button" class="btn primary" id="syncSaveBtn">保存并验证</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <input type="file" id="imagePicker" accept="image/*" hidden>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/cloud.js"></script>
+  <script src="assets/seed.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+node_modules/
+_tools/
+*.log
+.DS_Store
+gy2-hotlist-desktop.zip
+_deploy/
