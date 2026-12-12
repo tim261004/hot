@@ -284,21 +284,25 @@
           <span class="sync-row-value" id="syncRepo">—</span>
         </div>
         <label class="field">
-          <span class="field-label">班级令牌（只保存在这台设备，不会上传到任何仓库）</span>
-          <input id="syncToken" type="password" placeholder="粘贴班级发的只读令牌 github_pat_…" autocomplete="off" spellcheck="false">
+          <span class="field-label">只读令牌（看全校 1~25 班，选填；只保存在这台设备）</span>
+          <input id="syncReadToken" type="password" placeholder="粘贴只读令牌 github_pat_…" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">
+          <span class="field-label">编辑令牌（改本班，选填；只保存在这台设备）</span>
+          <input id="syncToken" type="password" placeholder="粘贴班级编辑令牌 github_pat_…" autocomplete="off" spellcheck="false">
         </label>
         <label class="field" id="editorClassField">
-          <span class="field-label">你负责的班级（仅编辑令牌需要选择）</span>
+          <span class="field-label">你负责的班级（粘贴编辑令牌后必选）</span>
           <select id="editorClass">
             <option value="">不绑定（只读令牌）</option>
             <option value="all">全部班级（超级管理员）</option>
           </select>
         </label>
         <div class="sync-help">
-          <p><b>全校榜单存在私有仓库里</b>：没有令牌的人打不开数据，网页只负责展示，图片和详情文字都不会公开。</p>
-          <p><b>只读令牌</b>：能看 1~25 班全部榜单，不能修改。全校统一发一个，每台设备粘贴一次即可。</p>
-          <p><b>编辑令牌</b>：班主任/班级管理员自己用，粘贴后在上面选「自己负责的班级」，就只能编辑本班榜单。</p>
-          <p>令牌会一直保存在浏览器里，清除浏览器数据后需要重新粘贴。</p>
+          <p><b>每班一个独立私有仓库</b>（data1 ~ data25）：没有对应令牌的人打不开该班数据。</p>
+          <p><b>只读令牌</b>：能看全校 25 个班，不能修改。全校统一发一个，每台设备粘贴一次即可。</p>
+          <p><b>编辑令牌</b>：只能改本班，发给各班管理员；粘贴后在下面选「自己负责的班级」。</p>
+          <p>班级管理员如果想看别的班，把只读令牌也一起粘上即可。</p>
         </div>
         <div class="sheet-actions">
           <button type="button" class="btn danger ghost" id="syncClearBtn">清除令牌</button>
