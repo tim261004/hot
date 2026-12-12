@@ -1513,32 +1513,30 @@
     } else if (canWriteCloud()) {
       scheduleRemoteSave("初始化云端榜单");
     }
-    // 令牌权限自检：自动识别编辑令牌属于哪个班，只读令牌进入只读模式
+    // 令牌权限自检：自动识别编辑令牌属于哪个班，并自动切到该班
     if (cloudReady() && CLOUD.hasToken()) {
       CLOUD.verifyToken().then(function (result) {
         if (!result.ok) {
           lastSyncError = result.message;
-        } else {
-          var classes = result.classes || [];
-          if (result.canWrite && classes.length) {
-            var isAll = classes.length >= CLASS_COUNT;
-            if (CLOUD.setEditorClass) CLOUD.setEditorClass(isAll ? "all" : classes.join(","));
-            if (!isAll && classes.length === 1 && !localStorage.getItem(CLASS_VIEW_KEY)) {
-              currentClass = classes[0];
-              loadClassState(classes[0], { silent: true });
-              loadRemote().then(function (remote) {
-                if (remote && Number(classes[0]) === Number(currentClass)) {
-                  applyRemote(remote);
-                  render();
-                  updateSyncBadge();
-                }
-              }).catch(function () { /* ignore */ });
-            }
-          } else if (CLOUD.setEditorClass) {
-            CLOUD.setEditorClass("");
-          }
+          updateSyncBadge();
+          return;
         }
-        updateSyncBadge();
+        var classes = result.classes || [];
+        var isAll = classes.length >= CLASS_COUNT;
+        if (result.canWrite && classes.length && CLOUD.setEditorClass) {
+          CLOUD.setEditorClass(isAll ? "all" : classes.join(","));
+        } else if (CLOUD.setEditorClass) {
+          CLOUD.setEditorClass("");
+        }
+        if (result.canWrite && !isAll && classes.length === 1 && !urlClass && Number(classes[0]) !== Number(currentClass)) {
+          loadClassState(classes[0], { silent: true });
+          loadRemote().then(function (remote) {
+            if (remote) { applyRemote(remote); render(); }
+            updateSyncBadge();
+          }).catch(function () { updateSyncBadge(); });
+        } else {
+          updateSyncBadge();
+        }
       }).catch(function () { /* 网络问题时保持现状 */ });
     }
     updateSyncBadge();
