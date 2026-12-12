@@ -28,6 +28,10 @@
     return API + "/repos/" + CFG.owner + "/" + CFG.dataRepo + "/contents/" + encodePath(path);
   }
 
+  function repoApi(path) {
+    return API + "/repos/" + CFG.owner + "/" + CFG.dataRepo + "/" + String(path || "").replace(/^\/+/, "");
+  }
+
   /* ---------- 令牌（只在本机） ---------- */
 
   function getToken() {
@@ -49,9 +53,9 @@
 
   function hasToken() { return !!getToken(); }
 
-  /* 上次验证的写权限（默认乐观：没记录时先允许尝试，失败后自动降为只读） */
+  /* 上次验证的写权限；没验证过一律按只读处理，验证通过后才放开编辑 */
   function canWrite() {
-    try { return localStorage.getItem(WRITE_KEY) !== "0"; } catch (e) { return true; }
+    try { return localStorage.getItem(WRITE_KEY) === "1"; } catch (e) { return false; }
   }
 
   function setCanWrite(value) {
@@ -316,6 +320,26 @@
     return path;
   }
 
+  /* 探测令牌是否真的有写权限。
+     注意：GitHub 返回的 repo.permissions 是「这个账号」的权限，不是「这个令牌」的权限，
+     只读令牌也会显示 push=true，所以必须实际写一次。
+     用 Git Data API 建一个悬空 blob：不产生提交、不改变仓库内容，写权限不足会返回 403。 */
+  async function probeWritePermission() {
+    try {
+      var response = await fetch(repoApi("git/blobs"), {
+        method: "POST",
+        headers: Object.assign(authHeaders(), { "Content-Type": "application/json" }),
+        body: JSON.stringify({ content: "gy2 write permission probe", encoding: "utf-8" })
+      });
+      if (response.status === 201) return true;
+      if (response.status === 403 || response.status === 404) return false;
+      if (response.status === 401) return false;
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   /* ---------- 令牌自检 ---------- */
 
   async function verifyToken() {
@@ -336,7 +360,11 @@
       return { ok: false, canWrite: false, message: "令牌有效（" + user.login + "），但读取仓库失败：" + friendlyError(repoError) };
     }
     var repo = await repoResponse.json();
-    var writable = !!(repo.permissions && (repo.permissions.push || repo.permissions.admin || repo.permissions.maintain));
+    var writable = await probeWritePermission();
+    if (writable === null) {
+      // 探测失败（网络问题）时退回账号权限判断，避免误判成只读
+      writable = !!(repo.permissions && (repo.permissions.push || repo.permissions.admin || repo.permissions.maintain));
+    }
     setCanWrite(writable);
     return {
       ok: true,
