@@ -38,11 +38,15 @@
   function safeUrl(value, allowData) {
     var url = String(value || "").trim();
     if (!url) return "";
+    // 私有仓库里的图片：换成带令牌拉取后生成的本机 blob 地址（拉不到就暂时不显示）
+    if (CLOUD && CLOUD.mediaUrl) {
+      var media = CLOUD.mediaUrl(url);
+      if (media !== null) return media;
+    }
     if (allowData && /^data:image\//i.test(url)) return url;
     if (/^https?:\/\//i.test(url)) return url;
     if (/^assets\//i.test(url)) return url;
     if (/^\.?\//.test(url)) return url;
-    if (/^data\/uploads\//i.test(url)) return url;
     if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) return url;
     return "";
   }
@@ -386,7 +390,7 @@
   }
 
   function canWriteCloud() {
-    return cloudReady() && CLOUD.hasToken();
+    return cloudReady() && CLOUD.hasToken() && CLOUD.canWrite();
   }
 
   function setBadge(text, mode, title) {
@@ -412,10 +416,14 @@
       return;
     }
     if (!CLOUD.hasToken()) {
-      setBadge("只读模式", "local", "已连接云端，但没填令牌：能看不能改。点这里填写 GitHub 令牌");
+      setBadge("需要令牌", "local", "班级榜单存在私有仓库里，粘贴令牌后才能看到最新内容。点这里粘贴");
       return;
     }
-    setBadge("云端已同步", "cloud", "内容保存在 GitHub 仓库 " + CLOUD.repoLabel() + "，多端自动同步");
+    if (!CLOUD.canWrite()) {
+      setBadge("只读模式", "local", "只读令牌：能看到最新榜单，但不能修改。点这里更换令牌");
+      return;
+    }
+    setBadge("云端已同步", "cloud", "内容保存在私有仓库 " + CLOUD.repoLabel() + "，多端自动同步");
   }
 
   /* 拉取云端数据；返回 { state, sha } 或 null */
@@ -929,9 +937,12 @@
     if (!(target instanceof HTMLElement)) return;
     if (!target.hasAttribute("data-block-image-url")) return;
     var index = Number(target.getAttribute("data-block-image-url"));
-    var url = safeUrl(target.value, true);
+    var raw = target.value.trim();
+    var url = safeUrl(raw, true);
     if (!url) return;
-    updateBlock(index, { src: url });
+    // 私有仓库里的图片路径要原样保存，不能存成本机的临时 blob 地址
+    var stored = CLOUD && CLOUD.mediaUrl && CLOUD.mediaUrl(raw) !== null ? raw : url;
+    updateBlock(index, { src: stored });
     renderDetail(currentDetailId, { keepEditing: true });
     toast("图片链接已更新");
   }
@@ -971,7 +982,7 @@
     try {
       return await CLOUD.uploadImage(dataUrl, name);
     } catch (error) {
-      toast("图片上传云端失败，先保存在本机");
+      toast(error.message || "图片上传云端失败，先保存在本机");
       return dataUrl;
     }
   }
@@ -1190,13 +1201,19 @@
 
   /* ---------------- 同步设置 ---------------- */
 
-  /* 编辑前检查：没令牌就打开设置面板，避免改动被云端覆盖 */
+  /* 编辑前检查：没令牌 / 只读令牌就拦住，避免改动同步不到其他设备 */
   function ensureWritable() {
     if (!cloudReady()) return true;
-    if (CLOUD.hasToken()) return true;
-    openSyncSheet();
-    toast("先填 GitHub 令牌才能编辑，否则改动同步不到其他设备");
-    return false;
+    if (!CLOUD.hasToken()) {
+      openSyncSheet();
+      toast("先粘贴班级令牌，否则看不到最新榜单，改了也同步不出去");
+      return false;
+    }
+    if (!CLOUD.canWrite()) {
+      toast("这是只读令牌：能看最新榜单，但不能修改");
+      return false;
+    }
+    return true;
   }
 
   function openSyncSheet() {
@@ -1205,14 +1222,14 @@
       status.textContent = "config.js 里还没填仓库信息，当前为纯本机模式。";
       status.className = "sync-status error";
     } else if (CLOUD.hasToken()) {
-      status.textContent = "已填写令牌。仓库：" + CLOUD.repoLabel();
+      status.textContent = "已填写令牌。数据仓库：" + CLOUD.repoLabel() + "（私有）";
       status.className = "sync-status ok";
     } else {
-      status.textContent = "当前是只读模式：能看最新榜单，但不能修改。填入令牌后即可多端编辑。";
+      status.textContent = "还没有粘贴令牌：现在看到的是这台设备上次缓存的内容，不是最新榜单。粘贴令牌后会自动读取云端最新榜单。";
       status.className = "sync-status";
     }
     $("#syncToken").value = "";
-    $("#syncRepo").textContent = cloudReady() ? CLOUD.repoLabel() : "未配置";
+    $("#syncRepo").textContent = cloudReady() ? CLOUD.repoLabel() + "（私有）" : "未配置";
     $("#syncMask").hidden = false;
     document.body.classList.add("no-scroll");
   }
@@ -1245,9 +1262,9 @@
     status.className = "sync-status ok";
     lastSyncError = "";
     updateSyncBadge();
-    toast("令牌已保存，这台设备现在可以编辑并同步");
+    toast(result.canWrite ? "令牌已保存，这台设备现在可以编辑并同步" : "令牌已保存：只读模式，能看最新榜单");
     closeSyncSheet();
-    // 令牌刚生效：云端没数据就把本机推上去，有数据就以云端为准
+    // 令牌刚生效：先拉云端最新数据；能写且本机更新时才推送本机内容
     var remote = await loadRemote();
     if (remote) {
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
@@ -1256,10 +1273,13 @@
         applyRemote(remote);
         render();
         if (currentDetailId && detailPageOpen() && findItem(currentDetailId)) renderDetail(currentDetailId);
-      } else {
+      } else if (result.canWrite) {
         scheduleRemoteSave("同步本机内容");
+      } else {
+        applyRemote(remote);
+        render();
       }
-    } else {
+    } else if (result.canWrite) {
       scheduleRemoteSave("初始化云端榜单");
     }
   }
@@ -1305,6 +1325,13 @@
       }
     } else if (canWriteCloud()) {
       scheduleRemoteSave("初始化云端榜单");
+    }
+    // 令牌权限自检：区分「可编辑」和「只读」，只读令牌直接进入只读模式
+    if (cloudReady() && CLOUD.hasToken()) {
+      CLOUD.verifyToken().then(function (result) {
+        if (!result.ok) lastSyncError = result.message;
+        updateSyncBadge();
+      }).catch(function () { /* 网络问题时保持现状 */ });
     }
     updateSyncBadge();
 
