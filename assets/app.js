@@ -3,7 +3,13 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "gy2-hotlist-v1";
+  var CLASS_COUNT = (window.GY2_CONFIG && window.GY2_CONFIG.classes && window.GY2_CONFIG.classes.count) || 25;
+  var DEFAULT_CLASS = (window.GY2_CONFIG && window.GY2_CONFIG.classes && window.GY2_CONFIG.classes.defaultClass) || 2;
+  var CLASS_VIEW_KEY = "gy2-current-class";
+  var currentClass = DEFAULT_CLASS;
+
+  function classLabel(id) { return "高一" + id + "班"; }
+  function storageKey(id) { return "gy2-hotlist-v1-class-" + id; }
   var CLOUD = window.GY2Cloud;
   var state = null;
   var remoteSha = "";
@@ -210,7 +216,7 @@
       state.history.unshift(entry);
     }
     if (state.history.length > 80) state.history.length = 80;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (error) { /* ignore */ }
+    try { localStorage.setItem(storageKey(currentClass), JSON.stringify(state)); } catch (error) { /* ignore */ }
   }
 
   function seedHistory() {
@@ -243,7 +249,7 @@
     });
     entries.sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
     state.history = entries;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (error) { /* ignore */ }
+    try { localStorage.setItem(storageKey(currentClass), JSON.stringify(state)); } catch (error) { /* ignore */ }
   }
 
   function formatDateTime(iso) {
@@ -368,7 +374,7 @@
 
   function readLocal() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
+      var raw = localStorage.getItem(storageKey(currentClass));
       if (!raw) return null;
       var parsed = JSON.parse(raw);
       return parsed && Array.isArray(parsed.items) ? parsed : null;
@@ -377,7 +383,7 @@
 
   function writeLocal() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(storageKey(currentClass), JSON.stringify(state));
       return true;
     } catch (error) {
       toast("本机存储空间不足，请删减图片");
@@ -430,7 +436,7 @@
   async function loadRemote() {
     if (!cloudReady()) return null;
     try {
-      var result = await CLOUD.fetchState();
+      var result = await CLOUD.fetchState(currentClass);
       if (!result || !result.state || !Array.isArray(result.state.items)) return null;
       return result;
     } catch (error) {
@@ -459,7 +465,7 @@
     remoteSyncing = true;
     updateSyncBadge();
     try {
-      var result = await CLOUD.saveState(state, reason || "更新热搜榜", remoteSha);
+      var result = await CLOUD.saveState(state, reason || "更新热搜榜", remoteSha, currentClass);
       remoteSha = result.sha || "";
       lastRemoteAt = state.updatedAt;
       lastSyncError = "";
@@ -478,7 +484,9 @@
     if (!cloudReady()) return;
     if (remoteSyncing || remoteSyncTimer) return;
     if (!options.force && document.hidden) return;
+    var cls = currentClass;
     var remote = await loadRemote();
+    if (cls !== currentClass) return;
     if (!remote) { updateSyncBadge(); return; }
     var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
     var localTime = new Date(state.updatedAt || 0).getTime();
@@ -980,7 +988,7 @@
   async function uploadDataUrl(dataUrl, name) {
     if (!canWriteCloud()) return dataUrl;
     try {
-      return await CLOUD.uploadImage(dataUrl, name);
+      return await CLOUD.uploadImage(dataUrl, name, currentClass);
     } catch (error) {
       toast(error.message || "图片上传云端失败，先保存在本机");
       return dataUrl;
@@ -1015,7 +1023,7 @@
     if (!currentDetailId) return;
     var item = findItem(currentDetailId);
     if (!item) return;
-    var url = location.origin + location.pathname + "#/hot/" + encodeURIComponent(currentDetailId);
+    var url = location.origin + location.pathname + "?class=" + currentClass + "#/hot/" + encodeURIComponent(currentDetailId);
     var shareData = { title: "高一二班热搜榜 · " + item.title, text: item.summary || item.title, url: url };
     try {
       if (navigator.share) {
@@ -1031,6 +1039,108 @@
     } catch (error) {
       window.prompt("复制下面的链接分享给同学：", url);
     }
+  }
+
+  /* ---------------- 班级切换 ---------------- */
+
+  function updateBrand() {
+    var text = $("#brandClassText");
+    if (text) text.textContent = "今日热点 —— " + classLabel(currentClass);
+    var sub = $(".hero-sub");
+    if (sub) sub.textContent = classLabel(currentClass) + "专属热搜 · 点开每一条，右边看详情";
+    document.title = classLabel(currentClass) + "热点榜";
+  }
+
+  function placeholderState() {
+    var now = new Date().toISOString();
+    return {
+      version: 1,
+      updatedAt: now,
+      items: [{
+        id: "placeholder-" + currentClass,
+        title: "待添加",
+        heat: 0,
+        tag: "",
+        category: "趣事",
+        summary: "本班热搜还在收集中，" + classLabel(currentClass) + "管理员登录后即可添加第一条。",
+        content: [],
+        createdAt: now,
+        updatedAt: now
+      }],
+      history: []
+    };
+  }
+
+  function loadClassState(classId, options) {
+    options = options || {};
+    currentClass = Math.max(1, Math.min(CLASS_COUNT, Number(classId) || DEFAULT_CLASS));
+    try { localStorage.setItem(CLASS_VIEW_KEY, String(currentClass)); } catch (error) { /* ignore */ }
+    state = normalizeState(readLocal() || clone(window.SEED_STATE));
+    remoteSha = "";
+    lastRemoteAt = state.updatedAt;
+    seedHistory();
+    writeLocal();
+    render();
+    updateBrand();
+    if (!options.silent) updateSyncBadge();
+  }
+
+  async function switchClass(classId) {
+    classId = Number(classId);
+    closeClassPicker();
+    if (!classId || classId < 1 || classId > CLASS_COUNT) return;
+    if (classId === currentClass) return;
+    if (detailPageOpen()) closeDetail();
+    if (location.hash.indexOf("#/hot/") === 0) {
+      history.replaceState({}, "", location.pathname + location.search + "#/");
+    }
+    loadClassState(classId, { silent: true });
+    updateSyncBadge();
+    toast("已切换到" + classLabel(classId));
+    var remote = await loadRemote();
+    if (remote && Number(classId) === Number(currentClass)) {
+      var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
+      var localTime = new Date(state.updatedAt || 0).getTime();
+      if (remoteTime > localTime) {
+        applyRemote(remote);
+        render();
+      }
+    }
+    updateSyncBadge();
+  }
+
+  function openClassPicker() {
+    var grid = $("#classGrid");
+    if (grid) {
+      var html = "";
+      for (var i = 1; i <= CLASS_COUNT; i++) {
+        html += '<button type="button" class="class-chip' + (i === currentClass ? " active" : "") + '" data-class="' + i + '">' + i + "班</button>";
+      }
+      grid.innerHTML = html;
+    }
+    $("#classMask").hidden = false;
+    document.body.classList.add("no-scroll");
+  }
+
+  function closeClassPicker() {
+    $("#classMask").hidden = true;
+    releaseScrollLock();
+  }
+
+  function openChangelog() {
+    $("#changelogMask").hidden = false;
+    document.body.classList.add("no-scroll");
+  }
+
+  function closeChangelog() {
+    $("#changelogMask").hidden = true;
+    releaseScrollLock();
+  }
+
+  function releaseScrollLock() {
+    if (detailPageOpen() || !$("#sheetMask").hidden || !$("#syncMask").hidden ||
+        !$("#classMask").hidden || !$("#changelogMask").hidden) return;
+    document.body.classList.remove("no-scroll");
   }
 
   /* ---------------- 路由 ---------------- */
@@ -1050,6 +1160,20 @@
   /* ---------------- 事件 ---------------- */
 
   function bindEvents() {
+    $("#brandBtn").addEventListener("click", openClassPicker);
+    $("#classCloseBtn").addEventListener("click", closeClassPicker);
+    $("#classMask").addEventListener("click", function (event) {
+      if (event.target === $("#classMask")) closeClassPicker();
+    });
+    $("#classGrid").addEventListener("click", function (event) {
+      var chip = event.target.closest("[data-class]");
+      if (chip) switchClass(Number(chip.getAttribute("data-class")));
+    });
+    $("#changelogBtn").addEventListener("click", openChangelog);
+    $("#changelogCloseBtn").addEventListener("click", closeChangelog);
+    $("#changelogMask").addEventListener("click", function (event) {
+      if (event.target === $("#changelogMask")) closeChangelog();
+    });
     $("#refreshBtn").addEventListener("click", refreshList);
     $("#historyBtn").addEventListener("click", openHistory);
     $("#historyBackBtn").addEventListener("click", historyBack);
@@ -1201,16 +1325,35 @@
 
   /* ---------------- 同步设置 ---------------- */
 
-  /* 编辑前检查：没令牌 / 只读令牌就拦住，避免改动同步不到其他设备 */
+  /* 当前设备能否编辑「当前正在看的这个班」 */
+  function canEditCurrentClass() {
+    if (!cloudReady() || !CLOUD.hasToken() || !CLOUD.canWrite()) return false;
+    var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
+    if (bound === "all") return true;
+    if (!bound) return false;
+    return String(bound) === String(currentClass);
+  }
+
+  /* 编辑前检查：没令牌 / 只读令牌 / 不是本班就拦住，避免改动同步不到其他设备 */
   function ensureWritable() {
     if (!cloudReady()) return true;
     if (!CLOUD.hasToken()) {
       openSyncSheet();
-      toast("先粘贴班级令牌，否则看不到最新榜单，改了也同步不出去");
+      toast("先粘贴全校令牌，否则看不到最新榜单，改了也同步不出去");
       return false;
     }
     if (!CLOUD.canWrite()) {
-      toast("这是只读令牌：能看最新榜单，但不能修改");
+      toast("这是只读令牌：能看全部班级的榜单，但不能修改");
+      return false;
+    }
+    if (!canEditCurrentClass()) {
+      var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
+      if (!bound) {
+        openSyncSheet();
+        toast("编辑令牌还要在同步设置里选择「你负责的班级」，选好才能编辑");
+      } else {
+        toast("这个令牌只能编辑" + classLabel(Number(bound)) + "，点左上角切换过去再编辑");
+      }
       return false;
     }
     return true;
@@ -1229,6 +1372,20 @@
       status.className = "sync-status";
     }
     $("#syncToken").value = "";
+    var editorSelect = $("#editorClass");
+    if (editorSelect) {
+      if (editorSelect.options.length <= 2) {
+        for (var i = 1; i <= CLASS_COUNT; i++) {
+          var opt = document.createElement("option");
+          opt.value = String(i);
+          opt.textContent = classLabel(i) + "（班级管理员）";
+          editorSelect.appendChild(opt);
+        }
+      }
+      editorSelect.value = CLOUD.getEditorClass ? (CLOUD.getEditorClass() || "") : "";
+    }
+    var editorField = $("#editorClassField");
+    if (editorField) editorField.hidden = !(CLOUD.hasToken && CLOUD.hasToken());
     $("#syncRepo").textContent = cloudReady() ? CLOUD.repoLabel() + "（私有）" : "未配置";
     $("#syncMask").hidden = false;
     document.body.classList.add("no-scroll");
@@ -1261,8 +1418,16 @@
     status.textContent = result.message;
     status.className = "sync-status ok";
     lastSyncError = "";
+    var editorValue = $("#editorClass") ? $("#editorClass").value : "";
+    if (CLOUD.setEditorClass) CLOUD.setEditorClass(result.canWrite ? editorValue : "");
+    if (result.canWrite && editorValue && editorValue !== "all") {
+      loadClassState(Number(editorValue), { silent: true });
+    }
     updateSyncBadge();
-    toast(result.canWrite ? "令牌已保存，这台设备现在可以编辑并同步" : "令牌已保存：只读模式，能看最新榜单");
+    if (!result.canWrite) toast("令牌已保存：只读模式，能看全部班级");
+    else if (editorValue === "all") toast("令牌已保存：超级管理员，可以编辑全部班级");
+    else if (editorValue) toast("令牌已保存：只能编辑" + classLabel(Number(editorValue)));
+    else toast("令牌已保存，但还要在上面的「你负责的班级」里选一个，才能编辑");
     closeSyncSheet();
     // 令牌刚生效：先拉云端最新数据；能写且本机更新时才推送本机内容
     var remote = await loadRemote();
@@ -1299,10 +1464,13 @@
   async function init() {
     $("#heroDate").textContent = dateLine();
     bindEvents();
-    state = normalizeState(readLocal() || clone(window.SEED_STATE));
-    seedHistory();
-    writeLocal();
-    render();
+    var urlClass = Number(new URLSearchParams(location.search).get("class") || 0);
+    if (urlClass >= 1 && urlClass <= CLASS_COUNT) currentClass = urlClass;
+    var savedClass = Number(localStorage.getItem(CLASS_VIEW_KEY) || 0);
+    if (urlClass < 1 && savedClass >= 1 && savedClass <= CLASS_COUNT) currentClass = savedClass;
+    var boundClass = (CLOUD && CLOUD.getEditorClass) ? CLOUD.getEditorClass() : "";
+    if (urlClass < 1 && boundClass && boundClass !== "all") currentClass = Number(boundClass);
+    loadClassState(currentClass);
     if (location.hash.indexOf("#/hot/") === 0) {
       directDetail = true;
       handleRoute();
