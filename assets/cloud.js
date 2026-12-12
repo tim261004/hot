@@ -1,57 +1,77 @@
 /* 高一二班热搜榜 · 全校版私有云同步层
-   数据放在「私有仓库」里，按班分文件：data/classes/01.json ~ 25.json。
-   - 读：GitHub Contents API（Authorization: Bearer 令牌）
-   - 写：GitHub Contents API 提交（令牌需要 Contents 读写权限）
-   - 图片：同样用 API 拉取，在本机换成临时 blob 地址显示，页面上不会暴露仓库地址
+   每个班一个独立的私有仓库：data1 ~ data25，让每个班能单独生成令牌（权限硬隔离）。
+   - 读：GitHub Contents API（只读令牌 或 编辑令牌）
+   - 写：GitHub Contents API 提交（编辑令牌需要 Contents 读写权限）
+   - 图片：同样用 API 拉取，在本机换成临时 blob 地址显示，页面上不暴露仓库地址
    - 令牌只保存在每台设备自己的 localStorage 里，永远不会写进仓库
-   注意：GitHub 令牌只能控制到「整个仓库」级别，无法精确到某个班的文件，
-        所以「每位管理员只能编辑本班」由页面根据「负责班级」设置来限制。 */
+   - 只读令牌（看全校）与编辑令牌（改本班）可以分别填写 */
 (function () {
   "use strict";
 
   var CFG = window.GY2_CONFIG || {};
-  var TOKEN_KEY = "gy2-gh-token";
+  var TOKEN_KEY = "gy2-gh-token";            // 编辑令牌
+  var READ_TOKEN_KEY = "gy2-gh-read-token";  // 只读令牌（可选）
   var WRITE_KEY = "gy2-gh-canwrite";
   var EDITOR_CLASS_KEY = "gy2-gh-editor-class";
   var API = "https://api.github.com";
 
+  var activeClass = (CFG.classes && CFG.classes.defaultClass) || 1;
   var mediaCache = {};   // 仓库路径 -> blob: 临时地址
   var mediaPending = {}; // 仓库路径 -> 正在拉取的 Promise
 
   function classConfig() { return CFG.classes || {}; }
 
   function configured() {
-    return !!(CFG.owner && CFG.dataRepo && CFG.dataBranch && classConfig().count);
+    return !!(CFG.owner && CFG.dataBranch && classConfig().count);
   }
 
   function classCount() { return Number(classConfig().count) || 25; }
 
-  function classPath(classId) {
+  function repoPrefix() { return String(classConfig().repoPrefix || "data"); }
+
+  function repoFor(classId) {
     var id = Math.max(1, Math.min(classCount(), Number(classId) || 1));
-    var file = (id < 10 ? "0" : "") + id + ".json";
-    return String(classConfig().dataDir || "data/classes").replace(/\/+$/, "") + "/" + file;
+    return repoPrefix() + id;
   }
+
+  function dataPath() {
+    return String(classConfig().dataPath || "hotlist.json").replace(/^\/+/, "");
+  }
+
+  function setActiveClass(id) {
+    activeClass = Math.max(1, Math.min(classCount(), Number(id) || 1));
+  }
+
+  function getActiveClass() { return activeClass; }
 
   function encodePath(path) {
     return String(path || "").split("/").filter(function (part) { return part !== ""; })
       .map(encodeURIComponent).join("/");
   }
 
-  function apiUrl(path) {
-    return API + "/repos/" + CFG.owner + "/" + CFG.dataRepo + "/contents/" + encodePath(path);
+  function contentsUrl(classId, path) {
+    return API + "/repos/" + CFG.owner + "/" + repoFor(classId) + "/contents/" + encodePath(path);
   }
 
-  function repoApi(path) {
-    return API + "/repos/" + CFG.owner + "/" + CFG.dataRepo + "/" + String(path || "").replace(/^\/+/, "");
+  function repoApi(classId, path) {
+    return API + "/repos/" + CFG.owner + "/" + repoFor(classId) + "/" + String(path || "").replace(/^\/+/, "");
   }
+
+  function repoLabel() { return repoPrefix() + "1 ~ " + repoPrefix() + classCount(); }
 
   /* ---------- 令牌（只在本机） ---------- */
 
-  function getToken() {
+  function getWriteToken() {
     try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; }
   }
 
-  function setToken(value) {
+  function getReadToken() {
+    var read = "";
+    try { read = localStorage.getItem(READ_TOKEN_KEY) || ""; } catch (e) { /* ignore */ }
+    return read || getWriteToken();
+  }
+
+  function setWriteToken(value) {
     try {
       if (value) {
         localStorage.setItem(TOKEN_KEY, value.trim());
@@ -64,9 +84,25 @@
     } catch (e) { return false; }
   }
 
-  function hasToken() { return !!getToken(); }
+  function setReadToken(value) {
+    try {
+      if (value) localStorage.setItem(READ_TOKEN_KEY, value.trim());
+      else localStorage.removeItem(READ_TOKEN_KEY);
+      return true;
+    } catch (e) { return false; }
+  }
 
-  /* 上次验证的写权限；没验证过一律按只读处理，验证通过后才放开编辑 */
+  function clearTokens() {
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(READ_TOKEN_KEY);
+      localStorage.removeItem(WRITE_KEY);
+    } catch (e) { /* ignore */ }
+  }
+
+  function hasWriteToken() { return !!getWriteToken(); }
+  function hasToken() { return !!getReadToken(); }
+
   function canWrite() {
     try { return localStorage.getItem(WRITE_KEY) === "1"; } catch (e) { return false; }
   }
@@ -87,12 +123,11 @@
     } catch (e) { /* ignore */ }
   }
 
-  function authHeaders(accept) {
+  function authHeaders(token, accept) {
     var headers = {
       Accept: accept || "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28"
     };
-    var token = getToken();
     if (token) headers.Authorization = "Bearer " + token;
     return headers;
   }
@@ -129,15 +164,11 @@
   function friendlyError(error) {
     if (error.status === 401) return "令牌无效或已过期，请重新粘贴";
     if (error.status === 403) return "令牌权限不足（可能只有只读权限）";
-    if (error.status === 404) return "数据不存在：" + ownerRepo();
+    if (error.status === 404) return "这个班的私有仓库还没建好，或令牌没有该班权限";
     return error.message;
   }
 
-  function ownerRepo() { return CFG.owner + "/" + CFG.dataRepo; }
-
-  function repoLabel() { return ownerRepo(); }
-
-  /* ---------- 图片：私有仓库 -> 本机 blob ---------- */
+  /* ---------- 图片：各班私有仓库 -> 本机 blob ---------- */
 
   function guessType(path) {
     var ext = String(path || "").split(".").pop().toLowerCase();
@@ -148,7 +179,7 @@
   }
 
   function uploadPrefix() {
-    return String(CFG.uploadDir || "data/uploads").replace(/\/+$/, "") + "/";
+    return String(CFG.uploadDir || "uploads").replace(/\/+$/, "") + "/";
   }
 
   function isRepoMedia(path) {
@@ -161,11 +192,12 @@
     return mediaCache[path] || "";
   }
 
-  function loadMedia(path) {
+  function loadMedia(path, classId) {
     if (mediaCache[path]) return Promise.resolve(mediaCache[path]);
     if (mediaPending[path]) return mediaPending[path];
-    var promise = fetch(apiUrl(path) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
-      headers: authHeaders("application/vnd.github.raw"),
+    var token = getReadToken();
+    var promise = fetch(contentsUrl(classId, path) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
+      headers: authHeaders(token, "application/vnd.github.raw"),
       cache: "no-store"
     }).then(function (response) {
       if (!response.ok) throw new Error("图片读取失败 HTTP " + response.status);
@@ -210,7 +242,7 @@
       }
     });
     await Promise.all(wanted.map(function (path) {
-      return loadMedia(path).catch(function () { return ""; });
+      return loadMedia(path, activeClass).catch(function () { return ""; });
     }));
   }
 
@@ -218,11 +250,12 @@
 
   async function fetchState(classId) {
     if (!configured()) return null;
-    if (!hasToken()) return null; // 私有仓库没有令牌读不到
+    var token = getReadToken();
+    if (!token) return null; // 私有仓库没有令牌读不到
+    setActiveClass(classId);
 
-    var path = classPath(classId);
-    var response = await fetch(apiUrl(path) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
-      headers: authHeaders(),
+    var response = await fetch(contentsUrl(classId, dataPath()) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
+      headers: authHeaders(token),
       cache: "no-store"
     });
     if (response.status === 404) return null;
@@ -234,8 +267,8 @@
     if (meta.content) {
       text = decodeBase64(meta.content);
     } else {
-      var rawResponse = await fetch(apiUrl(path) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
-        headers: authHeaders("application/vnd.github.raw"),
+      var rawResponse = await fetch(contentsUrl(classId, dataPath()) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
+        headers: authHeaders(token, "application/vnd.github.raw"),
         cache: "no-store"
       });
       if (!rawResponse.ok) throw await parseError(rawResponse);
@@ -250,15 +283,15 @@
   /* ---------- 写 ---------- */
 
   async function saveState(state, message, knownSha, classId) {
-    var token = getToken();
-    if (!token) throw new Error("还没有填 GitHub 令牌，改动只保存在本机");
-    if (!configured()) throw new Error("config.js 里的仓库信息还没填");
-    var path = classPath(classId);
+    var token = getWriteToken();
+    if (!token) throw new Error("还没有填编辑令牌，改动只保存在本机");
+    if (!configured()) throw new Error("config.js 里的配置还没填");
+    var path = dataPath();
 
     var sha = knownSha || "";
     if (!sha) {
-      var current = await fetch(apiUrl(path) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
-        headers: authHeaders(),
+      var current = await fetch(contentsUrl(classId, path) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
+        headers: authHeaders(token),
         cache: "no-store"
       });
       if (current.ok) {
@@ -276,22 +309,22 @@
     };
     if (sha) body.sha = sha;
 
-    var response = await fetch(apiUrl(path), {
+    var response = await fetch(contentsUrl(classId, path), {
       method: "PUT",
-      headers: Object.assign(authHeaders(), { "Content-Type": "application/json" }),
+      headers: Object.assign(authHeaders(token), { "Content-Type": "application/json" }),
       body: JSON.stringify(body)
     });
     if (response.status === 409 || response.status === 422) {
-      var retry = await fetch(apiUrl(path) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
-        headers: authHeaders(),
+      var retry = await fetch(contentsUrl(classId, path) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
+        headers: authHeaders(token),
         cache: "no-store"
       });
       if (!retry.ok) throw await parseError(retry);
       var retryInfo = await retry.json();
       body.sha = retryInfo.sha;
-      response = await fetch(apiUrl(path), {
+      response = await fetch(contentsUrl(classId, path), {
         method: "PUT",
-        headers: Object.assign(authHeaders(), { "Content-Type": "application/json" }),
+        headers: Object.assign(authHeaders(token), { "Content-Type": "application/json" }),
         body: JSON.stringify(body)
       });
     }
@@ -308,8 +341,8 @@
   /* ---------- 图片上传 ---------- */
 
   async function uploadImage(dataUrl, name, classId) {
-    var token = getToken();
-    if (!token) throw new Error("尚未填写 GitHub 令牌");
+    var token = getWriteToken();
+    if (!token) throw new Error("尚未填写编辑令牌");
     var match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(String(dataUrl || ""));
     if (!match) throw new Error("图片格式不支持");
 
@@ -318,9 +351,9 @@
     var cls = Math.max(1, Math.min(classCount(), Number(classId) || 1));
     var path = uploadPrefix() + "c" + (cls < 10 ? "0" : "") + cls + "-" + Date.now().toString(36) + "-" + safeName + "." + ext;
 
-    var response = await fetch(apiUrl(path), {
+    var response = await fetch(contentsUrl(cls, path), {
       method: "PUT",
-      headers: Object.assign(authHeaders(), { "Content-Type": "application/json" }),
+      headers: Object.assign(authHeaders(token), { "Content-Type": "application/json" }),
       body: JSON.stringify({
         message: "上传热搜图片 " + safeName,
         content: match[2],
@@ -349,11 +382,11 @@
   /* GitHub 返回的 repo.permissions 是「账号」的权限，不是「令牌」的权限，
      只读令牌也会显示 push=true，所以必须实际写一次。
      用 Git Data API 建一个悬空 blob：不产生提交、不改变仓库内容，写权限不足会返回 403。 */
-  async function probeWritePermission() {
+  async function probeWritePermission(classId, token) {
     try {
-      var response = await fetch(repoApi("git/blobs"), {
+      var response = await fetch(repoApi(classId, "git/blobs"), {
         method: "POST",
-        headers: Object.assign(authHeaders(), { "Content-Type": "application/json" }),
+        headers: Object.assign(authHeaders(token), { "Content-Type": "application/json" }),
         body: JSON.stringify({ content: "gy2 write permission probe", encoding: "utf-8" })
       });
       if (response.status === 201) return true;
@@ -367,52 +400,91 @@
   /* ---------- 令牌自检 ---------- */
 
   async function verifyToken() {
-    var token = getToken();
-    if (!token) return { ok: false, canWrite: false, message: "还没有令牌" };
-    var response = await fetch(API + "/user", { headers: authHeaders(), cache: "no-store" });
-    if (!response.ok) {
-      var error = await parseError(response);
-      return { ok: false, canWrite: false, message: "令牌无效：" + friendlyError(error) };
-    }
-    var user = await response.json();
-    var repoResponse = await fetch(API + "/repos/" + ownerRepo(), { headers: authHeaders(), cache: "no-store" });
-    if (!repoResponse.ok) {
-      var repoError = await parseError(repoResponse);
-      if (repoError.status === 404) {
-        return { ok: false, canWrite: false, message: "令牌有效（" + user.login + "），但没有数据仓库 " + ownerRepo() + " 的访问权限" };
+    var readToken = getReadToken();
+    var writeToken = getWriteToken();
+    if (!readToken && !writeToken) return { ok: false, canWrite: false, message: "还没有粘贴令牌" };
+
+    var bound = getEditorClass();
+    var probeClass = (bound && bound !== "all") ? Number(bound) : ((CFG.classes && CFG.classes.defaultClass) || 1);
+    var login = "";
+
+    async function checkUser(token) {
+      var response = await fetch(API + "/user", { headers: authHeaders(token), cache: "no-store" });
+      if (!response.ok) {
+        var error = await parseError(response);
+        return { ok: false, message: "令牌无效：" + friendlyError(error) };
       }
-      return { ok: false, canWrite: false, message: "令牌有效（" + user.login + "），但读取仓库失败：" + friendlyError(repoError) };
+      var user = await response.json();
+      return { ok: true, login: user.login };
     }
-    var repo = await repoResponse.json();
-    var writable = await probeWritePermission();
-    if (writable === null) {
-      writable = !!(repo.permissions && (repo.permissions.push || repo.permissions.admin || repo.permissions.maintain));
+
+    if (writeToken) {
+      var w = await checkUser(writeToken);
+      if (!w.ok) return { ok: false, canWrite: false, message: w.message };
+      login = w.login;
+    }
+    if (readToken && readToken !== writeToken) {
+      var r = await checkUser(readToken);
+      if (!r.ok) return { ok: false, canWrite: false, message: "只读令牌无效：" + r.message };
+      if (!login) login = r.login;
+    }
+
+    // 读权限检查：能读到探测班的数据文件（或该班仓库存在即可）
+    var readOk = true;
+    if (readToken) {
+      var rr = await fetch(contentsUrl(probeClass, dataPath()) + "?ref=" + encodeURIComponent(CFG.dataBranch), {
+        headers: authHeaders(readToken),
+        cache: "no-store"
+      });
+      if (rr.status === 404) {
+        var repoCheck = await fetch(API + "/repos/" + CFG.owner + "/" + repoFor(probeClass), { headers: authHeaders(readToken), cache: "no-store" });
+        if (!repoCheck.ok) readOk = false;
+      } else if (!rr.ok && rr.status !== 401) {
+        readOk = false;
+      }
+    }
+
+    var writable = false;
+    if (writeToken) {
+      var probe = await probeWritePermission(probeClass, writeToken);
+      writable = probe === true;
+      if (probe === null) writable = canWrite();
     }
     setCanWrite(writable);
+
+    var mode = writable ? "编辑令牌可写" : (writeToken ? "编辑令牌不可写" : "只读令牌");
     return {
-      ok: true,
-      login: user.login,
+      ok: readOk || writable,
+      login: login,
       canWrite: writable,
-      message: writable
-        ? "已连接：" + user.login + "（可编辑并同步）"
-        : "已连接：" + user.login + "（只读：能看榜单，不能修改）"
+      canRead: readOk,
+      message: (readOk || writable)
+        ? ("已连接：" + login + "（" + mode + "）")
+        : ("已连接：" + login + "，但没有可访问的班级仓库，请检查令牌权限")
     };
   }
 
   window.GY2Cloud = {
     configured: configured,
     classCount: classCount,
-    classPath: classPath,
-    getToken: getToken,
-    setToken: setToken,
+    repoFor: repoFor,
+    repoLabel: repoLabel,
+    setActiveClass: setActiveClass,
+    getActiveClass: getActiveClass,
+    getToken: getWriteToken,
+    setToken: setWriteToken,
+    getWriteToken: getWriteToken,
+    getReadToken: getReadToken,
+    setReadToken: setReadToken,
+    clearTokens: clearTokens,
     hasToken: hasToken,
+    hasWriteToken: hasWriteToken,
     canWrite: canWrite,
     fetchState: fetchState,
     saveState: saveState,
     uploadImage: uploadImage,
     verifyToken: verifyToken,
     mediaUrl: mediaUrl,
-    repoLabel: repoLabel,
     getEditorClass: getEditorClass,
     setEditorClass: setEditorClass
   };
