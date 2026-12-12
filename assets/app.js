@@ -1075,6 +1075,16 @@
     options = options || {};
     currentClass = Math.max(1, Math.min(CLASS_COUNT, Number(classId) || DEFAULT_CLASS));
     try { localStorage.setItem(CLASS_VIEW_KEY, String(currentClass)); } catch (error) { /* ignore */ }
+    // 切班时退出编辑态，避免把上个班的编辑状态带过来
+    document.body.classList.remove("editing");
+    detailEditing = false;
+    if (typeof syncDetailEditUI === "function") syncDetailEditUI();
+    activeFilter = "全部";
+    $$(".filter-chip").forEach(function (chip) {
+      var on = chip.getAttribute("data-filter") === "全部";
+      chip.classList.toggle("active", on);
+      chip.setAttribute("aria-selected", String(on));
+    });
     state = normalizeState(readLocal() || clone(window.SEED_STATE));
     remoteSha = "";
     lastRemoteAt = state.updatedAt;
@@ -1477,8 +1487,12 @@
     }
 
     // 云端：云端有数据就以云端为准；云端还没有数据且有令牌，就把本机内容推上去初始化
+    var bootClass = currentClass;
     var remote = await loadRemote();
-    if (remote) {
+    if (bootClass !== currentClass) {
+      // 加载期间用户已经切到别的班，丢弃这次结果
+      updateSyncBadge();
+    } else if (remote) {
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
       var localTime = new Date(state.updatedAt || 0).getTime();
       if (remoteTime >= localTime) {
