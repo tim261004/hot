@@ -274,19 +274,20 @@
         </button>
       </div>
       <div class="sheet-form">
-        <p class="sync-status" id="syncStatus">当前是只读模式。</p>
+        <p class="sync-status" id="syncStatus">还没有粘贴令牌，现在显示的是这台设备缓存的内容。</p>
         <div class="sync-row">
-          <span class="sync-row-label">云端仓库</span>
+          <span class="sync-row-label">数据仓库（私有）</span>
           <span class="sync-row-value" id="syncRepo">—</span>
         </div>
         <label class="field">
-          <span class="field-label">GitHub 访问令牌（只保存在这台设备，不会上传到仓库）</span>
-          <input id="syncToken" type="password" placeholder="github_pat_… 或 ghp_…" autocomplete="off" spellcheck="false">
+          <span class="field-label">班级令牌（只保存在这台设备，不会上传到任何仓库）</span>
+          <input id="syncToken" type="password" placeholder="粘贴班级发的只读令牌 github_pat_…" autocomplete="off" spellcheck="false">
         </label>
         <div class="sync-help">
-          <p><b>怎么拿令牌：</b>GitHub → 右上角头像 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token。</p>
-          <p>Repository access 选 <b>Only select repositories</b> 并勾选本仓库；Permissions → Contents 设为 <b>Read and write</b>。生成后复制粘贴到上面。</p>
-          <p>每台想<b>编辑</b>热搜的设备各填一次；只看不改的设备不用填。</p>
+          <p><b>榜单存在私有仓库里</b>：没有令牌的人打不开数据，网页只负责展示，图片和详情文字都不会公开。</p>
+          <p><b>只读令牌</b>：能看最新榜单，不能修改。班里统一发一个，每台设备粘贴一次即可。</p>
+          <p><b>编辑令牌</b>：只有管理员自己用，可以修改并同步给所有人。</p>
+          <p>令牌会一直保存在浏览器里，清除浏览器数据后需要重新粘贴。</p>
         </div>
         <div class="sheet-actions">
           <button type="button" class="btn danger ghost" id="syncClearBtn">清除令牌</button>
