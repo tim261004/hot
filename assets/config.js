@@ -10,5 +10,6 @@ window.GY2_CONFIG = {
   dataBranch: "main",            // 数据仓库的分支
   dataPath: "data/hotlist.json", // 榜单数据文件
   uploadDir: "data/uploads",     // 详情页图片存放目录
-  pollInterval: 20000            // 多端同步轮询间隔（毫秒）
+  pollInterval: 60000            // 多端同步轮询间隔（毫秒）。全班共用一个令牌，
+                                 // GitHub 限额 5000 次/小时，60 秒一轮足够安全
 };
