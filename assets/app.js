@@ -422,14 +422,15 @@
       return;
     }
     if (!CLOUD.hasToken()) {
-      setBadge("需要令牌", "local", "班级榜单存在私有仓库里，粘贴令牌后才能看到最新内容。点这里粘贴");
+      setBadge("需要令牌", "local", "全校榜单存在各班私有仓库里，粘贴令牌后才能看到最新内容。点这里粘贴");
       return;
     }
-    if (!CLOUD.canWrite()) {
-      setBadge("只读模式", "local", "只读令牌：能看到最新榜单，但不能修改。点这里更换令牌");
+    var canEdit = CLOUD.hasWriteToken && CLOUD.hasWriteToken() && CLOUD.canWrite();
+    if (!canEdit) {
+      setBadge("只读模式", "local", "只读令牌：能看到 1~25 班榜单，但不能修改。点这里更换令牌");
       return;
     }
-    setBadge("云端已同步", "cloud", "内容保存在私有仓库 " + CLOUD.repoLabel() + "，多端自动同步");
+    setBadge("云端已同步", "cloud", "内容保存在各班私有仓库（" + CLOUD.repoLabel() + "），多端自动同步");
   }
 
   /* 拉取云端数据；返回 { state, sha } 或 null */
@@ -1075,6 +1076,7 @@
     options = options || {};
     currentClass = Math.max(1, Math.min(CLASS_COUNT, Number(classId) || DEFAULT_CLASS));
     try { localStorage.setItem(CLASS_VIEW_KEY, String(currentClass)); } catch (error) { /* ignore */ }
+    if (CLOUD.setActiveClass) CLOUD.setActiveClass(currentClass);
     // 切班时退出编辑态，避免把上个班的编辑状态带过来
     document.body.classList.remove("editing");
     detailEditing = false;
@@ -1337,7 +1339,9 @@
 
   /* 当前设备能否编辑「当前正在看的这个班」 */
   function canEditCurrentClass() {
-    if (!cloudReady() || !CLOUD.hasToken() || !CLOUD.canWrite()) return false;
+    if (!cloudReady()) return false;
+    if (!CLOUD.hasWriteToken || !CLOUD.hasWriteToken()) return false;
+    if (!CLOUD.canWrite()) return false;
     var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
     if (bound === "all") return true;
     if (!bound) return false;
@@ -1349,11 +1353,16 @@
     if (!cloudReady()) return true;
     if (!CLOUD.hasToken()) {
       openSyncSheet();
-      toast("先粘贴全校令牌，否则看不到最新榜单，改了也同步不出去");
+      toast("先粘贴令牌，否则看不到最新榜单，改了也同步不出去");
+      return false;
+    }
+    if (!CLOUD.hasWriteToken || !CLOUD.hasWriteToken()) {
+      openSyncSheet();
+      toast("这台设备只有只读令牌：能看不能改。要编辑请粘贴编辑令牌");
       return false;
     }
     if (!CLOUD.canWrite()) {
-      toast("这是只读令牌：能看全部班级的榜单，但不能修改");
+      toast("编辑令牌没有写入权限，点同步设置检查");
       return false;
     }
     if (!canEditCurrentClass()) {
@@ -1372,16 +1381,18 @@
   function openSyncSheet() {
     var status = $("#syncStatus");
     if (!cloudReady()) {
-      status.textContent = "config.js 里还没填仓库信息，当前为纯本机模式。";
+      status.textContent = "config.js 里还没填配置，当前为纯本机模式。";
       status.className = "sync-status error";
     } else if (CLOUD.hasToken()) {
-      status.textContent = "已填写令牌。数据仓库：" + CLOUD.repoLabel() + "（私有）";
+      var mode = (CLOUD.hasWriteToken && CLOUD.hasWriteToken()) ? "已填写编辑令牌" : "已填写只读令牌";
+      status.textContent = mode + "。各班私有仓库：" + CLOUD.repoLabel();
       status.className = "sync-status ok";
     } else {
-      status.textContent = "还没有粘贴令牌：现在看到的是这台设备上次缓存的内容，不是最新榜单。粘贴令牌后会自动读取云端最新榜单。";
+      status.textContent = "还没有粘贴令牌：现在看到的是这台设备缓存的内容，不是最新榜单。";
       status.className = "sync-status";
     }
-    $("#syncToken").value = "";
+    if ($("#syncToken")) $("#syncToken").value = "";
+    if ($("#syncReadToken")) $("#syncReadToken").value = "";
     var editorSelect = $("#editorClass");
     if (editorSelect) {
       if (editorSelect.options.length <= 2) {
@@ -1395,8 +1406,8 @@
       editorSelect.value = CLOUD.getEditorClass ? (CLOUD.getEditorClass() || "") : "";
     }
     var editorField = $("#editorClassField");
-    if (editorField) editorField.hidden = !(CLOUD.hasToken && CLOUD.hasToken());
-    $("#syncRepo").textContent = cloudReady() ? CLOUD.repoLabel() + "（私有）" : "未配置";
+    if (editorField) editorField.hidden = false;
+    $("#syncRepo").textContent = cloudReady() ? CLOUD.repoLabel() : "未配置";
     $("#syncMask").hidden = false;
     document.body.classList.add("no-scroll");
   }
@@ -1407,19 +1418,20 @@
   }
 
   async function saveSyncToken() {
-    var value = $("#syncToken").value.trim();
+    var readValue = $("#syncReadToken") ? $("#syncReadToken").value.trim() : "";
+    var writeValue = $("#syncToken") ? $("#syncToken").value.trim() : "";
     var status = $("#syncStatus");
-    if (!value) {
-      status.textContent = "请先粘贴令牌";
+    if (!readValue && !writeValue) {
+      status.textContent = "请至少粘贴一个令牌（只读令牌看全校 / 编辑令牌改本班）";
       status.className = "sync-status error";
       return;
     }
     status.textContent = "正在验证令牌…";
     status.className = "sync-status";
-    CLOUD.setToken(value);
+    if (readValue) CLOUD.setReadToken(readValue);
+    if (writeValue) CLOUD.setToken(writeValue);
     var result = await CLOUD.verifyToken();
     if (!result.ok) {
-      CLOUD.setToken("");
       status.textContent = result.message;
       status.className = "sync-status error";
       updateSyncBadge();
@@ -1434,12 +1446,11 @@
       loadClassState(Number(editorValue), { silent: true });
     }
     updateSyncBadge();
-    if (!result.canWrite) toast("令牌已保存：只读模式，能看全部班级");
-    else if (editorValue === "all") toast("令牌已保存：超级管理员，可以编辑全部班级");
-    else if (editorValue) toast("令牌已保存：只能编辑" + classLabel(Number(editorValue)));
-    else toast("令牌已保存，但还要在上面的「你负责的班级」里选一个，才能编辑");
+    if (!result.canWrite) toast("只读令牌已保存：能看全校 25 个班");
+    else if (editorValue === "all") toast("已保存：超级管理员，可以编辑全部班级");
+    else if (editorValue) toast("已保存：只能编辑" + classLabel(Number(editorValue)));
+    else toast("编辑令牌已保存，但还要在「你负责的班级」里选一个才能编辑");
     closeSyncSheet();
-    // 令牌刚生效：先拉云端最新数据；能写且本机更新时才推送本机内容
     var remote = await loadRemote();
     if (remote) {
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
@@ -1450,20 +1461,17 @@
         if (currentDetailId && detailPageOpen() && findItem(currentDetailId)) renderDetail(currentDetailId);
       } else if (result.canWrite) {
         scheduleRemoteSave("同步本机内容");
-      } else {
-        applyRemote(remote);
-        render();
       }
-    } else if (result.canWrite) {
-      scheduleRemoteSave("初始化云端榜单");
     }
   }
 
   function clearSyncToken() {
-    CLOUD.setToken("");
-    $("#syncToken").value = "";
+    if (CLOUD.clearTokens) CLOUD.clearTokens();
+    if ($("#syncToken")) $("#syncToken").value = "";
+    if ($("#syncReadToken")) $("#syncReadToken").value = "";
+    if (CLOUD.setEditorClass) CLOUD.setEditorClass("");
     var status = $("#syncStatus");
-    status.textContent = "令牌已清除，这台设备回到只读模式。";
+    status.textContent = "令牌已清除，这台设备回到本机模式。";
     status.className = "sync-status";
     updateSyncBadge();
     toast("令牌已清除");
