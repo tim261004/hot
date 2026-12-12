@@ -1965,3 +1965,5 @@ body.detail-editing .detail-edit-btn {
   .class-grid { grid-template-columns: repeat(4, 1fr); }
   .brand-text { font-size: 15px; }
 }
+
+.editor-class-info { margin: 2px 0 8px; font-size: 12px; color: #9a9ba6; }
