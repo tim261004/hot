@@ -346,6 +346,19 @@
 
   function remoteShaKey(classId) { return "gy2-remote-sha-class-" + classId; }
 
+  function dirtyKey(classId) { return "gy2-dirty-class-" + classId; }
+
+  function isDirty() {
+    try { return localStorage.getItem(dirtyKey(currentClass)) === "1"; } catch (e) { return false; }
+  }
+
+  function setDirty(value) {
+    try {
+      if (value) localStorage.setItem(dirtyKey(currentClass), "1");
+      else localStorage.removeItem(dirtyKey(currentClass));
+    } catch (e) { /* ignore */ }
+  }
+
   function readRemoteSha(classId) {
     try { return localStorage.getItem(remoteShaKey(classId)) || ""; } catch (e) { return ""; }
   }
@@ -443,6 +456,7 @@
     remoteSha = remote.sha || "";
     writeRemoteSha(remoteSha);
     writeLocal();
+    setDirty(false);
     lastSyncError = "";
   }
 
@@ -460,6 +474,7 @@
       var result = await CLOUD.saveState(state, reason || "更新热搜榜", remoteSha, currentClass);
       remoteSha = result.sha || "";
       writeRemoteSha(remoteSha);
+      setDirty(false);
       lastRemoteAt = state.updatedAt;
       lastSyncError = "";
     } catch (error) {
@@ -477,6 +492,10 @@
     if (!cloudReady()) return;
     if (remoteSyncing || remoteSyncTimer) return;
     if (!options.force && document.hidden) return;
+    if (!options.force && isDirty() && canWriteCloud()) {
+      scheduleRemoteSave("同步本机未上传的改动");
+      return;
+    }
     var cls = currentClass;
     var remote = await loadRemote();
     if (cls !== currentClass) return;
@@ -506,6 +525,7 @@
       if (item.id === currentDetailId) item.updatedAt = state.updatedAt;
     });
     writeLocal();
+    setDirty(true);
     updateHeroStats();
     if (!options.silent) updateSyncBadge();
     scheduleRemoteSave(options.reason);
@@ -1111,7 +1131,9 @@
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
       var localTime = new Date(state.updatedAt || 0).getTime();
       var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime > localTime);
-      if (changed) {
+      if (isDirty() && canWriteCloud()) {
+        scheduleRemoteSave("同步本机未上传的改动");
+      } else if (changed) {
         applyRemote(remote);
         render();
       }
@@ -1382,21 +1404,20 @@
       status.textContent = "config.js 里还没填配置，当前为纯本机模式。";
       status.className = "sync-status error";
     } else if (CLOUD.hasToken()) {
-      var mode = (CLOUD.hasWriteToken && CLOUD.hasWriteToken()) ? "已填写编辑令牌" : "已填写只读令牌";
-      status.textContent = mode + "。各班私有仓库：" + CLOUD.repoLabel();
+      var hasEditor = CLOUD.hasWriteToken && CLOUD.hasWriteToken() && CLOUD.canWrite();
+      status.textContent = (hasEditor ? "已填写编辑令牌" : "已填写只读令牌") + "。各班私有仓库：" + CLOUD.repoLabel();
       status.className = "sync-status ok";
     } else {
       status.textContent = "还没有粘贴令牌：现在看到的是这台设备缓存的内容，不是最新榜单。";
       status.className = "sync-status";
     }
     if ($("#syncToken")) $("#syncToken").value = "";
-    if ($("#syncReadToken")) $("#syncReadToken").value = "";
     var boundNode = $("#editorClassInfo");
     if (boundNode) {
       var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
-      if (!bound) boundNode.textContent = "本机编辑令牌：未绑定（粘贴后自动识别班级）";
-      else if (bound === "all") boundNode.textContent = "本机编辑令牌：可编辑全部班级（自动识别）";
-      else boundNode.textContent = "本机编辑令牌：可编辑" + bound.split(",").map(function (id) { return classLabel(id); }).join("、") + "（自动识别）";
+      if (!bound) boundNode.textContent = "本机令牌：未识别（粘贴后自动判断权限）";
+      else if (bound === "all") boundNode.textContent = "本机令牌：可编辑全部班级（自动识别）";
+      else boundNode.textContent = "本机令牌：可编辑" + bound.split(",").map(function (id) { return classLabel(id); }).join("、") + "（自动识别）";
     }
     $("#syncRepo").textContent = cloudReady() ? CLOUD.repoLabel() : "未配置";
     $("#syncMask").hidden = false;
@@ -1409,20 +1430,19 @@
   }
 
   async function saveSyncToken() {
-    var readValue = $("#syncReadToken") ? $("#syncReadToken").value.trim() : "";
-    var writeValue = $("#syncToken") ? $("#syncToken").value.trim() : "";
+    var value = $("#syncToken") ? $("#syncToken").value.trim() : "";
     var status = $("#syncStatus");
-    if (!readValue && !writeValue) {
-      status.textContent = "请至少粘贴一个令牌（只读令牌看全校 / 编辑令牌改本班）";
+    if (!value) {
+      status.textContent = "请粘贴令牌";
       status.className = "sync-status error";
       return;
     }
-    status.textContent = "正在验证令牌…";
+    status.textContent = "正在验证令牌并自动识别权限…";
     status.className = "sync-status";
-    if (readValue) CLOUD.setReadToken(readValue);
-    if (writeValue) CLOUD.setToken(writeValue);
+    CLOUD.setToken(value);
     var result = await CLOUD.verifyToken();
     if (!result.ok) {
+      if (CLOUD.clearTokens) CLOUD.clearTokens(); else CLOUD.setToken("");
       status.textContent = result.message;
       status.className = "sync-status error";
       updateSyncBadge();
@@ -1432,29 +1452,32 @@
     status.className = "sync-status ok";
     lastSyncError = "";
     var classes = result.classes || [];
+    var isAll = classes.length >= CLASS_COUNT;
     if (result.canWrite && classes.length) {
-      var isAll = classes.length >= CLASS_COUNT;
       if (CLOUD.setEditorClass) CLOUD.setEditorClass(isAll ? "all" : classes.join(","));
       if (!isAll && classes.length === 1) loadClassState(classes[0], { silent: true });
-    } else if (CLOUD.setEditorClass) {
-      CLOUD.setEditorClass("");
+      toast(isAll ? "令牌已保存：超级管理员，可编辑全部 25 个班" : "令牌已保存：只能编辑" + classes.map(function (id) { return classLabel(id); }).join("、"));
+    } else {
+      if (CLOUD.setEditorClass) CLOUD.setEditorClass("");
+      toast("令牌已保存：只读模式，能看全校 25 个班");
     }
     updateSyncBadge();
-    if (!result.canWrite) toast("令牌已保存：只读模式");
-    else if (classes.length >= CLASS_COUNT) toast("已保存：可编辑全部 25 个班");
-    else toast("已保存：只能编辑" + classes.map(function (id) { return classLabel(id); }).join("、"));
     closeSyncSheet();
+    if (result.canWrite && isDirty() && canWriteCloud()) {
+      scheduleRemoteSave("同步本机未上传的改动");
+      return;
+    }
     var remote = await loadRemote();
     if (remote) {
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
       var localTime = new Date(state.updatedAt || 0).getTime();
       var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime > localTime);
-      if (changed) {
+      if (changed && !isDirty()) {
         applyRemote(remote);
         render();
         if (currentDetailId && detailPageOpen() && findItem(currentDetailId)) renderDetail(currentDetailId);
-      } else if (result.canWrite) {
-        scheduleRemoteSave("同步本机内容");
+      } else if (result.canWrite && isDirty()) {
+        scheduleRemoteSave("同步本机未上传的改动");
       }
     }
   }
@@ -1462,7 +1485,6 @@
   function clearSyncToken() {
     if (CLOUD.clearTokens) CLOUD.clearTokens();
     if ($("#syncToken")) $("#syncToken").value = "";
-    if ($("#syncReadToken")) $("#syncReadToken").value = "";
     if (CLOUD.setEditorClass) CLOUD.setEditorClass("");
     var status = $("#syncStatus");
     status.textContent = "令牌已清除，这台设备回到本机模式。";
@@ -1500,7 +1522,9 @@
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
       var localTime = new Date(state.updatedAt || 0).getTime();
       var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime >= localTime);
-      if (changed) {
+      if (isDirty() && canWriteCloud()) {
+        scheduleRemoteSave("同步本机未上传的改动");
+      } else if (changed) {
         applyRemote(remote);
         render();
         if (currentDetailId && detailPageOpen()) {
@@ -1508,8 +1532,6 @@
           else closeDetail();
         }
         if (directDetail && location.hash.indexOf("#/hot/") === 0) handleRoute();
-      } else if (canWriteCloud()) {
-        scheduleRemoteSave("同步本机内容");
       }
     } else if (canWriteCloud()) {
       scheduleRemoteSave("初始化云端榜单");
