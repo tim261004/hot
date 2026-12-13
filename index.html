@@ -336,20 +336,69 @@
         </button>
       </div>
       <div class="sheet-form changelog-list">
-        <div class="changelog-item next">
-          <div class="changelog-version">下个版本 · 即将上线</div>
-          <div class="changelog-title">评论功能</div>
-          <p class="changelog-text">每条热搜下面都能留言讨论，同学们可以对班级热点发表自己的看法，管理员可删除不当评论。</p>
+        <div id="changelogMain">
+          <button type="button" class="changelog-entry" data-panel="storage">
+            <span class="changelog-entry-icon">🗂️</span>
+            <span class="changelog-entry-main"><strong>数据存储原理</strong><small>榜单数据存在哪、令牌起什么作用</small></span>
+            <span class="changelog-entry-arrow">›</span>
+          </button>
+          <button type="button" class="changelog-entry" data-panel="logs">
+            <span class="changelog-entry-icon">📝</span>
+            <span class="changelog-entry-main"><strong>更新日志</strong><small>每个版本改了什么</small></span>
+            <span class="changelog-entry-arrow">›</span>
+          </button>
         </div>
-        <div class="changelog-item">
-          <div class="changelog-version">v2.0.0 · 今日更新</div>
-          <div class="changelog-title">全校 25 个班上线</div>
-          <p class="changelog-text">左上角「今日热点 —— 高一X班」可切换 1~25 班；每个班拥有独立的榜单、详情和历史；只读令牌可查看全部班级；新增「更新日志」入口。</p>
-        </div>
-        <div class="changelog-item">
-          <div class="changelog-version">v1.2.0</div>
-          <div class="changelog-title">私有数据仓库</div>
-          <p class="changelog-text">榜单数据迁移到私有仓库 hot-data；只读令牌与编辑令牌分离；修复只读令牌被误判为可编辑的问题。</p>
+        <div id="changelogDetail" hidden>
+          <button type="button" class="changelog-back" id="changelogBackBtn">← 返回</button>
+          <div class="changelog-panel" id="panel-storage" hidden>
+            <h3>数据存储原理</h3>
+            <ul class="about-list">
+              <li><b>网站本体公开</b>：页面、脚本、样式放在公开仓库 <code>tim261004/hot</code>，由 GitHub Pages 托管，任何人打开网址只能看到框架。</li>
+              <li><b>数据分班私有</b>：每个班的榜单、详情、历史、图片各放在一个私有仓库 <code>data1</code> ~ <code>data25</code>，没有对应令牌的人打不开。</li>
+              <li><b>令牌当钥匙</b>：网页用你粘贴的令牌调用 GitHub API 读取数据；修改时把整份榜单 JSON 提交回本班仓库。</li>
+              <li><b>图片不泄露</b>：图片也带令牌拉取，浏览器里转成临时地址显示，网页源码里没有可公开访问的图片链接。</li>
+              <li><b>令牌只在本机</b>：令牌保存在这台设备的浏览器里，不上传、不写进仓库；只读令牌能看全校，编辑令牌只能改本班。</li>
+              <li><b>自动同步</b>：每分钟按文件指纹（sha）检查云端变化并自动刷新；本机有未上传的改动时优先上传，避免被旧缓存覆盖。</li>
+            </ul>
+          </div>
+          <div class="changelog-panel" id="panel-logs" hidden>
+            <h3>更新日志</h3>
+            <div class="changelog-item next">
+              <div class="changelog-version">下个版本 · 即将上线</div>
+              <div class="changelog-title">评论功能</div>
+              <p class="changelog-text">每条热搜下都能留言讨论，管理员可删除不当评论。</p>
+            </div>
+            <div class="changelog-item">
+              <div class="changelog-version">v2.1.1</div>
+              <div class="changelog-title">数据安全与小优化</div>
+              <p class="changelog-text">修复旧设备缓存覆盖新数据的问题；2 班数据恢复为 3 条；令牌验证加超时保护；看别班时自动只读。</p>
+            </div>
+            <div class="changelog-item">
+              <div class="changelog-version">v2.1.0</div>
+              <div class="changelog-title">令牌合并 + 自动识别</div>
+              <p class="changelog-text">只读/编辑令牌合并为一个输入框，自动识别权限与所属班级；修复自动识别会打断手动切班。</p>
+            </div>
+            <div class="changelog-item">
+              <div class="changelog-version">v2.0.0 · 12月12日</div>
+              <div class="changelog-title">全校 25 个班上线</div>
+              <p class="changelog-text">左上角可切换 1~25 班；每班独立私有仓库；只读令牌看全校；新增更新日志入口。</p>
+            </div>
+            <div class="changelog-item">
+              <div class="changelog-version">v1.2.0</div>
+              <div class="changelog-title">数据迁入私有仓库</div>
+              <p class="changelog-text">榜单改为私有仓库存储；只读令牌与编辑令牌分离；修复只读令牌被误判为可编辑。</p>
+            </div>
+            <div class="changelog-item">
+              <div class="changelog-version">v1.1.0</div>
+              <div class="changelog-title">热搜历史</div>
+              <p class="changelog-text">按日期 → 小时 → 分钟归档榜单快照，可回看当时排名与热度。</p>
+            </div>
+            <div class="changelog-item">
+              <div class="changelog-version">v1.0.0</div>
+              <div class="changelog-title">初版上线</div>
+              <p class="changelog-text">抖音风格热榜、分屏详情、编辑热搜，详情支持文字/图片/视频。</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
