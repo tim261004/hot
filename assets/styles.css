@@ -1967,3 +1967,39 @@ body.detail-editing .detail-edit-btn {
 }
 
 .editor-class-info { margin: 2px 0 8px; font-size: 12px; color: #9a9ba6; }
+
+/* 更新日志二级菜单 */
+.changelog-list { gap: 10px; }
+.changelog-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 18px;
+  border: 1px solid rgba(0, 0, 0, .08);
+  border-radius: 14px;
+  background: #fafafb;
+  cursor: pointer;
+  text-align: left;
+  transition: all .15s ease;
+}
+.changelog-entry:hover { border-color: rgba(254, 44, 85, .45); background: #fff; transform: translateY(-1px); }
+.changelog-entry-icon { font-size: 22px; line-height: 1; }
+.changelog-entry-main { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.changelog-entry-main strong { font-size: 15px; color: #2b2b33; }
+.changelog-entry-main small { font-size: 12px; color: #9a9ba6; }
+.changelog-entry-arrow { font-size: 20px; color: #c4c5cf; }
+.changelog-back {
+  border: 0;
+  background: none;
+  color: #fe2c55;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0 0 10px;
+}
+.changelog-panel h3 { font-size: 15px; margin: 4px 0 10px; color: #2b2b33; }
+.about-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.about-list li { font-size: 13px; line-height: 1.75; color: #66677a; }
+.about-list code { background: rgba(0, 0, 0, .06); border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+.changelog-sheet { max-width: 640px; max-height: 88vh; display: flex; flex-direction: column; }
+.changelog-sheet .sheet-form { overflow-y: auto; }
