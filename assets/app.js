@@ -220,36 +220,7 @@
   }
 
   function seedHistory() {
-    if (state.history.length) return;
-    var base = state.items.slice();
-    var now = Date.now();
-    var plans = [
-      { offset: 3 * 60000, factor: 0.99, reason: "榜单刷新" },
-      { offset: 52 * 60000, factor: 0.96, reason: "榜单刷新" },
-      { offset: 3 * 3600000, factor: 0.9, reason: "榜单刷新" },
-      { offset: 7 * 3600000, factor: 0.84, reason: "榜单刷新" },
-      { offset: 26 * 3600000, factor: 0.78, reason: "昨日记录" },
-      { offset: 32 * 3600000, factor: 0.7, reason: "昨日记录" },
-      { offset: 50 * 3600000, factor: 0.62, reason: "昨日记录" }
-    ];
-    var entries = plans.map(function (plan) {
-      var at = new Date(now - plan.offset);
-      var items = base.map(function (item, index) {
-        return {
-          id: item.id,
-          title: item.title,
-          heat: Math.round(item.heat * plan.factor - index * 1200),
-          tag: item.tag,
-          category: item.category,
-          summary: item.summary
-        };
-      });
-      items.sort(function (a, b) { return b.heat - a.heat; });
-      return { id: "hist-seed-" + plan.offset, at: at.toISOString(), reason: plan.reason, items: items };
-    });
-    entries.sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
-    state.history = entries;
-    try { localStorage.setItem(storageKey(currentClass), JSON.stringify(state)); } catch (error) { /* ignore */ }
+    /* 不再生成示例历史：历史只记录真实操作，避免把假数据同步到云端 */
   }
 
   function formatDateTime(iso) {
@@ -362,6 +333,7 @@
   }
 
   function clearHistory() {
+    if (!ensureWritable()) return;
     if (!state.history.length) return;
     if (!window.confirm("确定清空所有历史记录吗？")) return;
     state.history = [];
@@ -371,6 +343,19 @@
   }
 
   /* ---------------- 存储 ---------------- */
+
+  function remoteShaKey(classId) { return "gy2-remote-sha-class-" + classId; }
+
+  function readRemoteSha(classId) {
+    try { return localStorage.getItem(remoteShaKey(classId)) || ""; } catch (e) { return ""; }
+  }
+
+  function writeRemoteSha(sha) {
+    try {
+      if (sha) localStorage.setItem(remoteShaKey(currentClass), sha);
+      else localStorage.removeItem(remoteShaKey(currentClass));
+    } catch (e) { /* ignore */ }
+  }
 
   function readLocal() {
     try {
@@ -396,7 +381,8 @@
   }
 
   function canWriteCloud() {
-    return cloudReady() && CLOUD.hasToken() && CLOUD.canWrite();
+    return cloudReady() && CLOUD.hasWriteToken && CLOUD.hasWriteToken() &&
+      CLOUD.canWrite() && canEditCurrentClass();
   }
 
   function setBadge(text, mode, title) {
@@ -425,12 +411,16 @@
       setBadge("需要令牌", "local", "全校榜单存在各班私有仓库里，粘贴令牌后才能看到最新内容。点这里粘贴");
       return;
     }
-    var canEdit = CLOUD.hasWriteToken && CLOUD.hasWriteToken() && CLOUD.canWrite();
-    if (!canEdit) {
-      setBadge("只读模式", "local", "只读令牌：能看到 1~25 班榜单，但不能修改。点这里更换令牌");
+    var hasEditor = CLOUD.hasWriteToken && CLOUD.hasWriteToken() && CLOUD.canWrite();
+    if (hasEditor && canEditCurrentClass()) {
+      setBadge("云端已同步", "cloud", "内容保存在各班私有仓库（" + CLOUD.repoLabel() + "），多端自动同步");
       return;
     }
-    setBadge("云端已同步", "cloud", "内容保存在各班私有仓库（" + CLOUD.repoLabel() + "），多端自动同步");
+    if (hasEditor) {
+      setBadge("只读模式", "local", "你的编辑令牌只能编辑本班，看其他班时不能修改。点这里查看同步设置");
+      return;
+    }
+    setBadge("只读模式", "local", "只读令牌：能看到 1~25 班榜单，但不能修改。点这里更换令牌");
   }
 
   /* 拉取云端数据；返回 { state, sha } 或 null */
@@ -451,6 +441,7 @@
     state = normalizeState(remote.state);
     lastRemoteAt = state.updatedAt;
     remoteSha = remote.sha || "";
+    writeRemoteSha(remoteSha);
     writeLocal();
     lastSyncError = "";
   }
@@ -468,6 +459,7 @@
     try {
       var result = await CLOUD.saveState(state, reason || "更新热搜榜", remoteSha, currentClass);
       remoteSha = result.sha || "";
+      writeRemoteSha(remoteSha);
       lastRemoteAt = state.updatedAt;
       lastSyncError = "";
     } catch (error) {
@@ -491,7 +483,8 @@
     if (!remote) { updateSyncBadge(); return; }
     var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
     var localTime = new Date(state.updatedAt || 0).getTime();
-    if (!options.force && remoteTime <= localTime) {
+    var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime > localTime);
+    if (!options.force && !changed) {
       lastSyncError = "";
       updateSyncBadge();
       return;
@@ -671,8 +664,12 @@
     var button = $("#refreshBtn");
     if (button.classList.contains("spinning")) return;
     button.classList.add("spinning");
-    var started = Date.now();
     try {
+      if (!canWriteCloud()) {
+        await pollRemote({ force: true, manual: true });
+        return;
+      }
+      var started = Date.now();
       await new Promise(function (resolve) {
         setTimeout(resolve, Math.max(0, 600 - (Date.now() - started)));
       });
@@ -1088,7 +1085,7 @@
       chip.setAttribute("aria-selected", String(on));
     });
     state = normalizeState(readLocal() || clone(window.SEED_STATE));
-    remoteSha = "";
+    remoteSha = readRemoteSha(currentClass);
     lastRemoteAt = state.updatedAt;
     seedHistory();
     writeLocal();
@@ -1113,7 +1110,8 @@
     if (remote && Number(classId) === Number(currentClass)) {
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
       var localTime = new Date(state.updatedAt || 0).getTime();
-      if (remoteTime > localTime) {
+      var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime > localTime);
+      if (changed) {
         applyRemote(remote);
         render();
       }
@@ -1407,7 +1405,7 @@
 
   function closeSyncSheet() {
     $("#syncMask").hidden = true;
-    if (!detailPageOpen() && $("#sheetMask").hidden) document.body.classList.remove("no-scroll");
+    releaseScrollLock();
   }
 
   async function saveSyncToken() {
@@ -1450,7 +1448,8 @@
     if (remote) {
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
       var localTime = new Date(state.updatedAt || 0).getTime();
-      if (remoteTime > localTime) {
+      var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime > localTime);
+      if (changed) {
         applyRemote(remote);
         render();
         if (currentDetailId && detailPageOpen() && findItem(currentDetailId)) renderDetail(currentDetailId);
@@ -1500,13 +1499,15 @@
     } else if (remote) {
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
       var localTime = new Date(state.updatedAt || 0).getTime();
-      if (remoteTime >= localTime) {
+      var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime >= localTime);
+      if (changed) {
         applyRemote(remote);
         render();
         if (currentDetailId && detailPageOpen()) {
           if (findItem(currentDetailId)) renderDetail(currentDetailId);
           else closeDetail();
         }
+        if (directDetail && location.hash.indexOf("#/hot/") === 0) handleRoute();
       } else if (canWriteCloud()) {
         scheduleRemoteSave("同步本机内容");
       }
@@ -1532,6 +1533,7 @@
           loadClassState(classes[0], { silent: true });
           loadRemote().then(function (remote) {
             if (remote) { applyRemote(remote); render(); }
+            if (directDetail && location.hash.indexOf("#/hot/") === 0) handleRoute();
             updateSyncBadge();
           }).catch(function () { updateSyncBadge(); });
         } else {
