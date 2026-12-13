@@ -1161,7 +1161,31 @@
     releaseScrollLock();
   }
 
+  function changelogHome() {
+    var main = $("#changelogMain");
+    if (main) main.hidden = false;
+    var detail = $("#changelogDetail");
+    if (detail) detail.hidden = true;
+    $$("#changelogDetail .changelog-panel").forEach(function (panel) { panel.hidden = true; });
+    var title = $("#changelogTitle");
+    if (title) title.textContent = "更新日志";
+  }
+
+  function openChangelogPanel(key) {
+    var main = $("#changelogMain");
+    var detail = $("#changelogDetail");
+    if (!main || !detail) return;
+    main.hidden = true;
+    detail.hidden = false;
+    $$("#changelogDetail .changelog-panel").forEach(function (panel) { panel.hidden = true; });
+    var panel = $("#panel-" + key);
+    if (panel) panel.hidden = false;
+    var title = $("#changelogTitle");
+    if (title) title.textContent = key === "storage" ? "数据存储原理" : "更新日志";
+  }
+
   function openChangelog() {
+    changelogHome();
     $("#changelogMask").hidden = false;
     document.body.classList.add("no-scroll");
   }
@@ -1204,6 +1228,11 @@
       if (chip) switchClass(Number(chip.getAttribute("data-class")));
     });
     $("#changelogBtn").addEventListener("click", openChangelog);
+    $("#changelogMain").addEventListener("click", function (event) {
+      var entry = event.target.closest("[data-panel]");
+      if (entry) openChangelogPanel(entry.getAttribute("data-panel"));
+    });
+    $("#changelogBackBtn").addEventListener("click", changelogHome);
     $("#changelogCloseBtn").addEventListener("click", closeChangelog);
     $("#changelogMask").addEventListener("click", function (event) {
       if (event.target === $("#changelogMask")) closeChangelog();
