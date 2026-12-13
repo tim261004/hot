@@ -19,6 +19,7 @@
   var lastSyncError = "";
   var activeFilter = "全部";
   var classManuallySelected = false;
+  var bootRemoteDone = false;
   var editingId = null;
   var sheetMode = "edit";
   var currentDetailId = null;
@@ -450,6 +451,52 @@
     }
   }
 
+  /* 合并本机与云端：按 id 取并集，同 id 取较新；历史按 id 去重后按时间倒序 */
+  function mergeStates(localState, remoteState) {
+    var remote = normalizeState(remoteState);
+    var local = normalizeState(localState);
+    var byId = {};
+    var order = [];
+    remote.items.forEach(function (item) { byId[item.id] = item; order.push(item.id); });
+    local.items.forEach(function (item) {
+      if (!byId[item.id]) {
+        byId[item.id] = item;
+        order.push(item.id);
+        return;
+      }
+      var localTime = new Date(item.updatedAt || 0).getTime();
+      var remoteTime = new Date(byId[item.id].updatedAt || 0).getTime();
+      if (localTime > remoteTime) byId[item.id] = item;
+    });
+    var historyById = {};
+    var historyOrder = [];
+    [remote.history, local.history].forEach(function (list) {
+      (list || []).forEach(function (entry) {
+        if (!entry || !entry.id) return;
+        if (!historyById[entry.id]) {
+          historyById[entry.id] = entry;
+          historyOrder.push(entry.id);
+        }
+      });
+    });
+    var history = historyOrder.map(function (id) { return historyById[id]; })
+      .sort(function (a, b) { return new Date(b.at) - new Date(a.at); })
+      .slice(0, 80);
+    return { version: 1, updatedAt: new Date().toISOString(), items: order.map(function (id) { return byId[id]; }), history: history };
+  }
+
+  /* 本机有未上传改动、云端也变了：合并两边再推上去，避免任何一边被覆盖 */
+  function mergeWithRemote(remote) {
+    state = normalizeState(mergeStates(state, remote.state));
+    remoteSha = remote.sha || "";
+    writeRemoteSha(remoteSha);
+    writeLocal();
+    setDirty(true);
+    render();
+    updateSyncBadge();
+    scheduleRemoteSave("合并云端与本机改动");
+  }
+
   /* 用云端数据覆盖本机（云端更新时） */
   function applyRemote(remote) {
     state = normalizeState(remote.state);
@@ -493,10 +540,6 @@
     if (!cloudReady()) return;
     if (remoteSyncing || remoteSyncTimer) return;
     if (!options.force && document.hidden) return;
-    if (!options.force && isDirty() && canWriteCloud()) {
-      scheduleRemoteSave("同步本机未上传的改动");
-      return;
-    }
     var cls = currentClass;
     var remote = await loadRemote();
     if (cls !== currentClass) return;
@@ -504,6 +547,11 @@
     var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
     var localTime = new Date(state.updatedAt || 0).getTime();
     var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime > localTime);
+    if (!options.force && isDirty() && canWriteCloud()) {
+      if (changed) mergeWithRemote(remote);
+      else scheduleRemoteSave("同步本机未上传的改动");
+      return;
+    }
     if (!options.force && !changed) {
       lastSyncError = "";
       updateSyncBadge();
@@ -529,6 +577,8 @@
     setDirty(true);
     updateHeroStats();
     if (!options.silent) updateSyncBadge();
+    // 首次云端数据还没加载完时先不推送，防止用旧缓存覆盖云端
+    if (!bootRemoteDone) return;
     scheduleRemoteSave(options.reason);
   }
 
@@ -1134,7 +1184,8 @@
       var localTime = new Date(state.updatedAt || 0).getTime();
       var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime > localTime);
       if (isDirty() && canWriteCloud()) {
-        scheduleRemoteSave("同步本机未上传的改动");
+        if (changed) mergeWithRemote(remote);
+        else scheduleRemoteSave("同步本机未上传的改动");
       } else if (changed) {
         applyRemote(remote);
         render();
@@ -1498,21 +1549,18 @@
     updateEditorInfo();
     updateSyncBadge();
     closeSyncSheet();
-    if (result.canWrite && isDirty() && canWriteCloud()) {
-      scheduleRemoteSave("同步本机未上传的改动");
-      return;
-    }
     var remote = await loadRemote();
     if (remote) {
       var remoteTime = new Date(remote.state.updatedAt || 0).getTime();
       var localTime = new Date(state.updatedAt || 0).getTime();
       var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime > localTime);
-      if (changed && !isDirty()) {
+      if (isDirty() && canWriteCloud()) {
+        if (changed) mergeWithRemote(remote);
+        else scheduleRemoteSave("同步本机未上传的改动");
+      } else if (changed) {
         applyRemote(remote);
         render();
         if (currentDetailId && detailPageOpen() && findItem(currentDetailId)) renderDetail(currentDetailId);
-      } else if (result.canWrite && isDirty()) {
-        scheduleRemoteSave("同步本机未上传的改动");
       }
     }
   }
@@ -1558,7 +1606,8 @@
       var localTime = new Date(state.updatedAt || 0).getTime();
       var changed = remote.sha ? (remote.sha !== remoteSha) : (remoteTime >= localTime);
       if (isDirty() && canWriteCloud()) {
-        scheduleRemoteSave("同步本机未上传的改动");
+        if (changed) mergeWithRemote(remote);
+        else scheduleRemoteSave("同步本机未上传的改动");
       } else if (changed) {
         applyRemote(remote);
         render();
@@ -1571,6 +1620,7 @@
     } else if (canWriteCloud()) {
       scheduleRemoteSave("初始化云端榜单");
     }
+    bootRemoteDone = true;
     // 令牌权限自检：自动识别编辑令牌属于哪个班，并自动切到该班
     if (cloudReady() && CLOUD.hasToken()) {
       CLOUD.verifyToken().then(function (result) {
