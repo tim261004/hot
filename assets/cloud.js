@@ -124,6 +124,20 @@
     } catch (e) { /* ignore */ }
   }
 
+  function fetchWithTimeout(url, options, ms) {
+    var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var opts = Object.assign({}, options || {});
+    var timer = setTimeout(function () { if (controller) controller.abort(); }, ms || 8000);
+    if (controller) opts.signal = controller.signal;
+    return fetch(url, opts).then(function (response) {
+      clearTimeout(timer);
+      return response;
+    }, function (error) {
+      clearTimeout(timer);
+      throw error;
+    });
+  }
+
   function authHeaders(token, accept) {
     var headers = {
       Accept: accept || "application/vnd.github+json",
@@ -385,11 +399,11 @@
      用 Git Data API 建一个悬空 blob：不产生提交、不改变仓库内容，写权限不足会返回 403。 */
   async function probeWritePermission(classId, token) {
     try {
-      var response = await fetch(repoApi(classId, "git/blobs"), {
+      var response = await fetchWithTimeout(repoApi(classId, "git/blobs"), {
         method: "POST",
         headers: Object.assign(authHeaders(token), { "Content-Type": "application/json" }),
         body: JSON.stringify({ content: "gy2 write permission probe", encoding: "utf-8" })
-      });
+      }, 8000);
       if (response.status === 201) return true;
       if (response.status === 403 || response.status === 404 || response.status === 401) return false;
       return null;
@@ -406,7 +420,7 @@
     if (!readToken && !writeToken) return { ok: false, canWrite: false, classes: [], message: "还没有粘贴令牌" };
 
     async function userOf(token) {
-      var response = await fetch(API + "/user", { headers: authHeaders(token), cache: "no-store" });
+      var response = await fetchWithTimeout(API + "/user", { headers: authHeaders(token), cache: "no-store" }, 8000);
       if (!response.ok) {
         var error = await parseError(response);
         return { ok: false, message: friendlyError(error) };
@@ -433,9 +447,9 @@
       // 自动探测这个编辑令牌能访问哪些班的私有仓库（班级隔离的关键）
       var results = await Promise.all(Array.from({ length: classCount() }, function (_, idx) {
         var id = idx + 1;
-        return fetch(API + "/repos/" + CFG.owner + "/" + repoFor(id), {
+        return fetchWithTimeout(API + "/repos/" + CFG.owner + "/" + repoFor(id), {
           headers: authHeaders(writeToken), cache: "no-store"
-        }).then(function (resp) { return resp.ok ? id : 0; }).catch(function () { return 0; });
+        }, 8000).then(function (resp) { return resp.ok ? id : 0; }).catch(function () { return 0; });
       }));
       classes = results.filter(function (id) { return id > 0; });
       if (classes.length) {
