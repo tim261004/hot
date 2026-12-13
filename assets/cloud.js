@@ -75,7 +75,8 @@
     try {
       if (value) {
         localStorage.setItem(TOKEN_KEY, value.trim());
-        localStorage.removeItem(WRITE_KEY); // 新令牌权限未知，等验证后写回
+        localStorage.removeItem(READ_TOKEN_KEY);
+        localStorage.removeItem(WRITE_KEY);
       } else {
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(WRITE_KEY);
