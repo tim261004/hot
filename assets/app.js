@@ -18,6 +18,7 @@
   var remoteSyncing = false;
   var lastSyncError = "";
   var activeFilter = "全部";
+  var classManuallySelected = false;
   var editingId = null;
   var sheetMode = "edit";
   var currentDetailId = null;
@@ -1119,6 +1120,7 @@
     closeClassPicker();
     if (!classId || classId < 1 || classId > CLASS_COUNT) return;
     if (classId === currentClass) return;
+    classManuallySelected = true;
     if (detailPageOpen()) closeDetail();
     if (location.hash.indexOf("#/hot/") === 0) {
       history.replaceState({}, "", location.pathname + location.search + "#/");
@@ -1398,6 +1400,15 @@
     return true;
   }
 
+  function updateEditorInfo() {
+    var boundNode = $("#editorClassInfo");
+    if (!boundNode) return;
+    var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
+    if (!bound) boundNode.textContent = "本机令牌：未识别（粘贴后自动判断权限）";
+    else if (bound === "all") boundNode.textContent = "本机令牌：可编辑全部班级（自动识别）";
+    else boundNode.textContent = "本机令牌：可编辑" + bound.split(",").map(function (id) { return classLabel(id); }).join("、") + "（自动识别）";
+  }
+
   function openSyncSheet() {
     var status = $("#syncStatus");
     if (!cloudReady()) {
@@ -1412,13 +1423,7 @@
       status.className = "sync-status";
     }
     if ($("#syncToken")) $("#syncToken").value = "";
-    var boundNode = $("#editorClassInfo");
-    if (boundNode) {
-      var bound = CLOUD.getEditorClass ? CLOUD.getEditorClass() : "";
-      if (!bound) boundNode.textContent = "本机令牌：未识别（粘贴后自动判断权限）";
-      else if (bound === "all") boundNode.textContent = "本机令牌：可编辑全部班级（自动识别）";
-      else boundNode.textContent = "本机令牌：可编辑" + bound.split(",").map(function (id) { return classLabel(id); }).join("、") + "（自动识别）";
-    }
+    updateEditorInfo();
     $("#syncRepo").textContent = cloudReady() ? CLOUD.repoLabel() : "未配置";
     $("#syncMask").hidden = false;
     document.body.classList.add("no-scroll");
@@ -1461,6 +1466,7 @@
       if (CLOUD.setEditorClass) CLOUD.setEditorClass("");
       toast("令牌已保存：只读模式，能看全校 25 个班");
     }
+    updateEditorInfo();
     updateSyncBadge();
     closeSyncSheet();
     if (result.canWrite && isDirty() && canWriteCloud()) {
@@ -1551,7 +1557,7 @@
         } else if (CLOUD.setEditorClass) {
           CLOUD.setEditorClass("");
         }
-        if (result.canWrite && !isAll && classes.length === 1 && !urlClass && Number(classes[0]) !== Number(currentClass)) {
+        if (result.canWrite && !isAll && classes.length === 1 && !urlClass && !classManuallySelected && Number(classes[0]) !== Number(currentClass)) {
           loadClassState(classes[0], { silent: true });
           loadRemote().then(function (remote) {
             if (remote) { applyRemote(remote); render(); }
